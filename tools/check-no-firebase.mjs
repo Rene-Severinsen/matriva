@@ -2,10 +2,11 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
-const ignored = new Set([".git", "node_modules", "dist", "build", ".expo"]);
+const ignored = new Set([".git", ".idea", "node_modules", "dist", "build", ".expo"]);
 const allowedFiles = new Set([
   "MATRIVA_RULESET.md",
   "MATRIVA_SCOPE_V1.md",
+  "AGENTS.md",
   "README.md",
   "docs/compliance/dependency-audit.md",
   "package-lock.json",

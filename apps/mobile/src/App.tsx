@@ -1,6 +1,8 @@
 import { StatusBar } from "expo-status-bar";
 
-import { theme } from "./theme";
+import { createThemedStyles } from "./useTheme";
+import { InlineMessage } from "./components/InlineMessage";
+import { confirmDiscardChanges } from "./components/DiscardChanges";
 import {
   createContext,
   type RefObject,
@@ -16,7 +18,7 @@ import {
   Alert,
   findNodeHandle,
   Image,
-  ImageBackground,
+  type ImageURISource,
   InputAccessoryView,
   Keyboard,
   KeyboardAvoidingView,
@@ -92,7 +94,7 @@ import {
   ,type NotificationPreferencesResponse
   ,type NotificationCategory
 } from "@matriva/shared";
-import { LEGACY_COMPOSITE_COMPONENT_KEY, guideSectionLabel, guideSectionTitle, houseDocumentCategoryForType, presentGuideSection } from "@matriva/shared";
+import { LEGACY_COMPOSITE_COMPONENT_KEY, guideSectionImages, guideSectionLabel, guideSectionTitle, houseDocumentCategoryForType, presentGuideSection } from "@matriva/shared";
 
 import { matrivaApiConfig } from "./config/api";
 import { formatAppVersionLabel } from "./config/appIdentity";
@@ -100,6 +102,7 @@ import { clearStoredSession, readStoredSession, writeStoredSession } from "./aut
 import { getNotificationDeviceId, getOrCreateNotificationDeviceId } from "./storage/notificationDeviceStorage";
 import { NotificationSwipeableRow } from "./components/NotificationSwipeableRow";
 import { SwipeActionRow } from "./components/SwipeActionRow";
+import { GuideIllustration } from "./components/GuideIllustration";
 import { AppleSubscriptionScreen } from "./screens/AppleSubscriptionScreen";
 import {
   markMaintenanceSwipeHintSeen,
@@ -136,7 +139,7 @@ type PublicDataRefreshMessage = {
 type Tab = {
   key: TabKey;
   label: string;
-  icon: "view-dashboard-outline" | "check-bold" | "file-document-outline" | "dots-horizontal";
+  icon: "view-dashboard-outline" | "calendar-check-outline" | "folder-outline" | "dots-horizontal";
 };
 
 function splitDisplayName(value: string | null | undefined) {
@@ -148,20 +151,35 @@ function splitDisplayName(value: string | null | undefined) {
   };
 }
 
+const journalSerif = Platform.OS === "ios" ? "Georgia" : "serif";
+
 const tabs: Tab[] = [
-  { key: "dashboard", icon: "view-dashboard-outline", label: "Dashboard" },
+  { key: "dashboard", icon: "view-dashboard-outline", label: "Overblik" },
   { key: "house", icon: "view-dashboard-outline", label: "Mit hus" },
-  { key: "maintenance", icon: "check-bold", label: "Vedligehold" },
-  { key: "documents", icon: "file-document-outline", label: "Dokumenter" },
+  { key: "maintenance", icon: "calendar-check-outline", label: "Vedligehold" },
+  { key: "documents", icon: "folder-outline", label: "Dokumenter" },
   { key: "more", icon: "dots-horizontal", label: "Mere" }
 ];
 
 const houseHeroPlaceholder = require("../assets/onboarding/house-hero-placeholder.png");
 const welcomeHeroImage = require("../assets/onboarding/welcome-hero.png");
-const matrivaSymbol = require("../assets/onboarding/matriva-symbol.png");
 const welcomeBottomFadeImage = require("../assets/onboarding/welcome-bottom-fade.png");
+const matrivaSymbol = require("../assets/onboarding/matriva-symbol.png");
 const numericKeyboardAccessoryId = "matriva-numeric-keyboard";
 const keyboardInputVisibilityOffset = 96;
+type NavigationGuard = { dirty: boolean; busy: boolean };
+const NavigationGuardContext = createContext<RefObject<NavigationGuard> | null>(null);
+
+function useNavigationGuard(dirty: boolean, busy: boolean) {
+  const guard = useContext(NavigationGuardContext);
+  useEffect(() => {
+    if (!guard) return;
+    const state = { dirty, busy };
+    guard.current = state;
+    return () => { if (guard.current === state) guard.current = { dirty: false, busy: false }; };
+  }, [guard, dirty, busy]);
+}
+
 const KeyboardAwareScrollContext = createContext<RefObject<ScrollView | null> | null>(null);
 
 function TextInput(props: TextInputProps) {
@@ -219,7 +237,7 @@ function selectedAddressInput(
 function userFacingError(error: unknown): string {
   if (error instanceof MatrivaApiError) {
     if (error.code === "app_update_required") {
-      return "Denne version af Matriva er ikke længere understøttet. Opdatér appen fra App Store eller TestFlight.";
+      return "Denne version af Matriva er ikke længere understøttet. Opdatér appen for at fortsætte.";
     }
 
     if (error.code === "entitlement_feature_not_included") {
@@ -238,6 +256,10 @@ function userFacingError(error: unknown): string {
   }
 
   const message = error.message.toLowerCase();
+
+  if (/timed? out|timeout/.test(message)) {
+    return "Matriva svarede ikke i tide. Tjek forbindelsen, og prøv igen.";
+  }
 
   if (
     message.includes("network") ||
@@ -510,10 +532,12 @@ function SectionHeader({
   eyebrow?: string;
   subtitle?: string;
 }) {
+  const { styles } = useStyles();
+  const { fontScale } = useWindowDimensions();
   return (
-    <View style={styles.sectionHeader}>
+    <View style={[styles.sectionHeader, fontScale > 1.3 ? { width: "100%", flexGrow: 0, flexShrink: 0, flexBasis: "auto" } : null]}>
       {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
       {subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}
     </View>
   );
@@ -526,6 +550,7 @@ function Card({
   children: React.ReactNode;
   variant?: "default" | "soft" | "plain";
 }) {
+  const { styles } = useStyles();
   return (
     <View
       style={[
@@ -552,9 +577,11 @@ function PrimaryButton({
   compact?: boolean;
   onPress: () => void;
 }) {
+  const { theme, styles } = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       disabled={disabled || loading}
       hitSlop={compact ? 4 : undefined}
       onPress={onPress}
@@ -565,7 +592,7 @@ function PrimaryButton({
         disabled || loading ? styles.disabled : null
       ]}
     >
-      {loading ? <ActivityIndicator color={theme.surface} /> : null}
+      {loading ? <ActivityIndicator color={theme.onPrimary} /> : null}
       <Text style={[styles.primaryButtonText, compact ? styles.compactFormButtonText : null]}>
         {label}
       </Text>
@@ -584,6 +611,13 @@ function SecondaryButton({
   compact?: boolean;
   onPress: () => void;
 }) {
+  const { styles } = useStyles();
+  if (label === "Tilbage" || label === "‹ Tilbage") {
+    return <View style={styles.backLine}><Pressable accessibilityRole="button" accessibilityLabel="Tilbage" disabled={disabled}
+      onPress={onPress} style={styles.backAction}>
+      <Text style={styles.backLabel}>‹  Tilbage</Text>
+    </Pressable></View>;
+  }
   return (
     <Pressable
       accessibilityRole="button"
@@ -605,6 +639,7 @@ function SecondaryButton({
 }
 
 function NumericKeyboardAccessory() {
+  const { theme, styles } = useStyles();
   if (Platform.OS !== "ios") {
     return null;
   }
@@ -642,6 +677,7 @@ function DeadlineDatePicker({
   onClear: () => void;
   onSelect: (dateOnly: string) => void;
 }) {
+  const { styles, isDark } = useStyles();
   const [draftDate, setDraftDate] = useState(selectedDate || todayDateOnly());
 
   useEffect(() => {
@@ -688,7 +724,7 @@ function DeadlineDatePicker({
         <View style={styles.nativeDatePickerPanel}>
           <View style={styles.datePickerHeader}>
             <View>
-              <Text style={styles.cardTitle}>{title ?? "Vælg deadline"}</Text>
+              <Text accessibilityRole="header" style={styles.cardTitle}>{title ?? "Vælg deadline"}</Text>
               <Text style={styles.compactBodyText}>
                 {selectedDate ? formatDisplayDate(selectedDate) : "Ingen dato valgt"}
               </Text>
@@ -701,7 +737,7 @@ function DeadlineDatePicker({
             locale="da-DK"
             mode="date"
             onChange={handleDateChange}
-            themeVariant={isIos ? "light" : undefined!}
+            themeVariant={isIos ? (isDark ? "dark" : "light") : undefined!}
             value={pickerValue}
           />
 
@@ -726,6 +762,7 @@ function CompletionNoteModal({
   visible,
   note,
   doNotAskAgain,
+  taskTitle,
   isSaving,
   error,
   onNoteChange,
@@ -735,6 +772,7 @@ function CompletionNoteModal({
 }: {
   visible: boolean;
   note: string;
+  taskTitle?: string | undefined;
   doNotAskAgain: boolean;
   isSaving: boolean;
   error: string | null;
@@ -743,14 +781,23 @@ function CompletionNoteModal({
   onCancel: () => void;
   onSave: () => void;
 }) {
+  const { theme, styles } = useStyles();
+  const noteScrollRef = useRef<ScrollView | null>(null);
+  const requestClose = () => {
+    if (!isSaving) confirmDiscardChanges(Boolean(note.trim() || doNotAskAgain), onCancel);
+  };
+
   return (
-    <Modal animationType="slide" transparent visible={visible} onRequestClose={onCancel}>
-      <View style={styles.datePickerBackdrop}>
-        <Pressable onPress={onCancel} style={styles.datePickerDismissArea} />
-        <View style={styles.nativeDatePickerPanel}>
-          <Text style={styles.cardTitle}>Opgaven er udført</Text>
+    <Modal animationType="slide" transparent visible={visible} onRequestClose={requestClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.datePickerBackdrop}>
+        <Pressable accessible={false} onPress={requestClose} style={styles.datePickerDismissArea} />
+        <KeyboardAwareScrollContext.Provider value={noteScrollRef}>
+        <ScrollView ref={noteScrollRef} accessibilityViewIsModal onAccessibilityEscape={requestClose} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={Platform.OS === "ios"} style={[styles.nativeDatePickerPanel, { maxHeight: "90%", flexGrow: 0 }]} contentContainerStyle={{ gap: 16, paddingBottom: 16 }}>
+          <Text accessibilityRole="header" style={styles.cardTitle}>Markér opgaven som udført</Text>
+          {taskTitle ? <Text style={styles.sectionEyebrow}>{taskTitle}</Text> : null}
           <Text style={styles.compactBodyText}>Vil du tilføje en note om arbejdet?</Text>
           <TextInput
+            editable={!isSaving}
             accessibilityLabel="Note om arbejdet"
             multiline
             maxLength={1200}
@@ -765,6 +812,8 @@ function CompletionNoteModal({
               <Text style={styles.menuText}>Vis ikke dette spørgsmål fremover</Text>
             </View>
             <Switch
+              disabled={isSaving}
+              accessibilityLabel="Vis ikke spørgsmål om note fremover"
               onValueChange={onDoNotAskAgainChange}
               trackColor={{ false: theme.border, true: theme.primarySoft }}
               thumbColor={doNotAskAgain ? theme.primary : theme.muted}
@@ -773,11 +822,12 @@ function CompletionNoteModal({
           </View>
           {error ? <Text style={styles.errorText}>{error}</Text> : null}
           <View style={styles.buttonRow}>
-            <SecondaryButton disabled={isSaving} label="Annuller" onPress={onCancel} />
+            <SecondaryButton disabled={isSaving} label="Annuller" onPress={requestClose} />
             <PrimaryButton loading={isSaving} label="Gem som udført" onPress={onSave} />
           </View>
-        </View>
-      </View>
+        </ScrollView>
+        </KeyboardAwareScrollContext.Provider>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -803,6 +853,7 @@ function ReverseMaintenanceModal({
   onCancel: () => void;
   onSave: () => void;
 }) {
+  const { styles } = useStyles();
   const hasNote = Boolean(note?.trim());
 
   return (
@@ -811,7 +862,7 @@ function ReverseMaintenanceModal({
         <Pressable onPress={onCancel} style={styles.datePickerDismissArea} />
         <View style={styles.reverseModalPanel}>
           <View style={styles.reverseModalHeader}>
-            <Text style={styles.cardTitle}>Læg opgaven tilbage?</Text>
+            <Text accessibilityRole="header" style={styles.cardTitle}>Læg opgaven tilbage?</Text>
             <Text style={styles.compactBodyText}>
             {recurring
               ? "Opgaven bliver aktiv igen. Den næste automatisk oprettede opgave fjernes samtidig, hvis den stadig er urørt."
@@ -861,6 +912,7 @@ function ReverseMaintenanceModal({
 }
 
 function Pill({ children, tone = "default" }: { children: string; tone?: "default" | "warning" }) {
+  const { styles } = useStyles();
   return (
     <View style={[styles.pill, tone === "warning" ? styles.warningPill : null]}>
       <Text style={[styles.pillText, tone === "warning" ? styles.warningPillText : null]}>
@@ -879,6 +931,7 @@ function EmptyState({
   body: string;
   compact?: boolean;
 }) {
+  const { styles } = useStyles();
   return (
     <Card variant="soft">
       <Text style={styles.emptyTitle}>{title}</Text>
@@ -887,40 +940,30 @@ function EmptyState({
   );
 }
 
-function HouseStatusCard({
-  house,
-  publicDataSummary
-}: {
-  house: SavedHouse;
-  publicDataSummary?: HousePublicDataSummary | null;
+function HousePortrait({ address, detail, photo }: {
+  address: string;
+  detail: string;
+  photo: ImageURISource | undefined;
 }) {
-  const hasPublicData =
-    publicDataSummary?.status === "available" ||
-    publicDataSummary?.status === "partial" ||
-    publicDataSummary?.status === "ambiguous";
+  const { styles } = useStyles();
+  return <View style={[styles.housePortrait, photo ? styles.housePortraitWithPhoto : null]}>
+    {photo ? <Image accessible={false} accessibilityIgnoresInvertColors resizeMode="cover" source={photo} style={styles.photoLayer} /> : null}
+    <View style={[styles.portraitCaption, photo ? styles.portraitPhotoCaption : null]}>
+      <Text style={styles.portraitLabel}>MIT HUS</Text>
+      <Text accessibilityRole="header" style={styles.portraitTitle}>{formatHouseAddressLabel(address)}</Text>
+      <Text style={styles.portraitDetail}>{detail}</Text>
+    </View>
+  </View>;
+}
 
-  return (
-    <Card variant="plain">
-      <View style={styles.houseHeroTop}>
-        <View style={styles.houseGlyph}>
-          <Image
-            accessibilityElementsHidden
-            resizeMode="contain"
-            source={matrivaSymbol}
-            style={styles.houseGlyphImage}
-          />
-        </View>
-        <View style={styles.houseHeroText}>
-          <Text style={styles.houseAddress}>{formatHouseAddressLabel(house.addressLabel)}</Text>
-        </View>
-      </View>
-      <View style={styles.pillRow}>
-        <Pill tone={hasPublicData ? "default" : "warning"}>
-          {hasPublicData ? "BBR data er hentet" : "BBR-oplysninger mangler"}
-        </Pill>
-      </View>
-    </Card>
-  );
+function JournalDate({ value }: { value: string | null | undefined }) {
+  const { styles } = useStyles();
+  if (!value || !validDateOnly(value)) return null;
+  const { day, monthIndex } = datePartsFromDateOnly(value);
+  return <View accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={styles.dateMargin}>
+    <Text style={styles.dateDay}>{day.toString().padStart(2, "0")}</Text>
+    <Text style={styles.dateMonth}>{danishMonthNames[monthIndex]?.slice(0, 3).toUpperCase()}</Text>
+  </View>;
 }
 
 function PublicDataSummaryPanel({
@@ -936,6 +979,7 @@ function PublicDataSummaryPanel({
   refreshMessage: PublicDataRefreshMessage | null;
   onRefresh: () => void;
 }) {
+  const { styles } = useStyles();
   const refreshButtonLabel = isRefreshing ? "Opdaterer..." : "Opdater BBR";
   const refreshMessageStyle =
     refreshMessage?.tone === "success" ? styles.successText : styles.refreshWarningText;
@@ -943,7 +987,7 @@ function PublicDataSummaryPanel({
   if (!summary || summary.status === "not_started" || summary.status === "loading") {
     return (
       <Card>
-        <Text style={styles.cardTitle}>BBR-oplysninger</Text>
+        <Text accessibilityRole="header" style={styles.cardTitle}>BBR-oplysninger</Text>
         <Text style={styles.bodyText}>
           Matriva henter offentlige oplysninger automatisk efter huset er gemt.
         </Text>
@@ -971,7 +1015,7 @@ function PublicDataSummaryPanel({
   ) {
     return (
       <Card>
-        <Text style={styles.cardTitle}>BBR-oplysninger</Text>
+        <Text accessibilityRole="header" style={styles.cardTitle}>BBR-oplysninger</Text>
         <Text style={styles.bodyText}>
           Matriva kunne ikke hente offentlige oplysninger lige nu. Dit gemte hus er
           stadig oprettet.
@@ -998,7 +1042,7 @@ function PublicDataSummaryPanel({
       <Card>
         <View style={styles.cardHeaderRow}>
           <View style={styles.taskTitleGroup}>
-            <Text style={styles.cardTitle}>{profile.title}</Text>
+            <Text accessibilityRole="header" style={styles.cardTitle}>{profile.title}</Text>
             {profile.subtitle ? (
               <Text style={styles.metaText}>{profile.subtitle}</Text>
             ) : null}
@@ -1044,7 +1088,7 @@ function PublicDataSummaryPanel({
     <Card>
       <View style={styles.cardHeaderRow}>
         <View style={styles.taskTitleGroup}>
-          <Text style={styles.cardTitle}>Husprofil</Text>
+          <Text accessibilityRole="header" style={styles.cardTitle}>Husprofil</Text>
           <Text style={styles.metaText}>{summary.sourceLabel}</Text>
         </View>
         {summary.status === "partial" || summary.status === "ambiguous" ? (
@@ -1132,19 +1176,20 @@ function MaintenanceSummary({
   onOpenTask: (task: MaintenanceTask) => void;
   onOpenFindTasks: () => void;
 }) {
+  const { styles } = useStyles();
   const dashboardTasks = [
     ...[...overdueTasks].sort(compareMaintenanceTasksByDueDate),
     ...[...upcomingTasks].sort(compareMaintenanceTasksByDueDate),
     ...[...activeTasks].filter(
       (task) => !overdueTasks.includes(task) && !upcomingTasks.includes(task)
     ).sort(compareMaintenanceTasksByDueDate)
-  ].slice(0, 3);
+  ].slice(0, 2);
 
   return (
     <Card>
       <View style={styles.summaryHeader}>
         <View style={styles.summaryTitleGroup}>
-          <Text style={styles.cardTitle}>Vedligehold</Text>
+          <Text accessibilityRole="header" style={styles.cardTitle}>Det næste i dit hus</Text>
           <Text style={styles.compactBodyText}>
             {activeTasks.length === 0
               ? "Ingen aktive opgaver lige nu."
@@ -1156,25 +1201,6 @@ function MaintenanceSummary({
         </View>
         <SecondaryButton label="Se opgaver" onPress={onOpenTasks} />
       </View>
-
-      <View style={styles.summaryStats}>
-        <View style={styles.summaryStat}>
-          <Text style={styles.summaryStatValue}>{activeTasks.length}</Text>
-          <Text style={styles.summaryStatLabel}>Aktive</Text>
-        </View>
-        <View style={styles.summaryStat}>
-          <Text style={[styles.summaryStatValue, overdueTasks.length > 0 ? styles.warningText : null]}>
-            {overdueTasks.length}
-          </Text>
-          <Text style={styles.summaryStatLabel}>Overskredet</Text>
-        </View>
-        <View style={styles.summaryStat}>
-          <Text style={styles.summaryStatValue}>{upcomingTasks.length}</Text>
-          <Text style={styles.summaryStatLabel}>Næste 30 dage</Text>
-        </View>
-      </View>
-
-      <FindTasksLinkRow onPress={onOpenFindTasks} />
 
       {dashboardTasks.length > 0 ? (
         <View style={styles.summaryTaskList}>
@@ -1193,8 +1219,9 @@ function MaintenanceSummary({
                 ]}
               >
                 <View style={styles.cardHeaderRow}>
+                  <JournalDate value={task.timing.dueDate} />
                   <View style={styles.taskTitleGroup}>
-                    <Text style={styles.cardTitle}>{task.title}</Text>
+                    <Text accessibilityRole="header" style={styles.cardTitle}>{task.title}</Text>
                     <Text style={styles.taskTiming}>{formatTiming(task)}</Text>
                   </View>
                   <Pill tone={taskIsOverdue ? "warning" : "default"}>
@@ -1214,6 +1241,7 @@ function MaintenanceSummary({
         </View>
       )}
 
+      <FindTasksLinkRow onPress={onOpenFindTasks} />
       <View style={styles.summaryActions}>
         <SecondaryButton compact label="Opret opgave" onPress={onCreateTask} />
       </View>
@@ -1222,6 +1250,7 @@ function MaintenanceSummary({
 }
 
 function FindTasksLinkRow({ onPress }: { onPress: () => void }) {
+  const { styles } = useStyles();
   return (
     <Pressable
       accessibilityLabel="Find opgaver"
@@ -1245,6 +1274,7 @@ function InfoRow({
   label: string;
   value: string;
 }) {
+  const { styles } = useStyles();
   return (
     <View style={styles.infoRow}>
       <Text style={styles.infoLabel}>{label}</Text>
@@ -1270,33 +1300,6 @@ const publicDataFieldLabels: Record<HousePublicDataSummaryField, string> = {
 function formatPublicDataValue(item: HousePublicDataSummaryValue) {
   return item.unit === "m2" ? `${item.value} m²` : `${item.value}`;
 }
-
-const overviewFactOrder = [
-  "housing_type",
-  "residential_area",
-  "construction_year",
-  "rooms",
-  "heating",
-  "cadastral_number"
-] as const;
-
-const overviewFactLabels: Record<(typeof overviewFactOrder)[number], string> = {
-  housing_type: "Boligtype",
-  residential_area: "Samlet areal",
-  construction_year: "Byggeår",
-  rooms: "Værelser",
-  heating: "Varme",
-  cadastral_number: "Matrikel"
-};
-
-const overviewFactIcons: Record<(typeof overviewFactOrder)[number], string> = {
-  housing_type: "home-outline",
-  residential_area: "ruler-square",
-  construction_year: "calendar-blank-outline",
-  rooms: "floor-plan",
-  heating: "fire",
-  cadastral_number: "crosshairs-gps"
-};
 
 const improvementCategoryLabels: Record<HouseImprovementCategory, string> = {
   windows_doors: "Vinduer og døre",
@@ -1494,6 +1497,7 @@ function visibleProfileFacts(facts: HousePublicDataProfileFact[]) {
 }
 
 function ProfileFactList({ facts }: { facts: HousePublicDataProfileFact[] }) {
+  const { styles } = useStyles();
   const visibleFacts = visibleProfileFacts(facts);
 
   if (visibleFacts.length === 0) {
@@ -1514,6 +1518,7 @@ function ProfileFactList({ facts }: { facts: HousePublicDataProfileFact[] }) {
 }
 
 function ProfileFactGrid({ facts }: { facts: HousePublicDataProfileFact[] }) {
+  const { styles } = useStyles();
   const visibleFacts = visibleProfileFacts(facts).filter(
     (fact) => fact.availability === "value"
   );
@@ -1542,6 +1547,7 @@ function ProfileSection({
   section: HousePublicDataProfileV1["sections"][number];
   defaultExpanded?: boolean;
 }) {
+  const { styles } = useStyles();
   const [expanded, setExpanded] = useState(defaultExpanded);
   const visibleFacts = visibleProfileFacts(section.facts);
   const buildingCount = section.buildings?.length ?? 0;
@@ -1612,6 +1618,9 @@ function TaskRow({
   openRowId: string | null;
   onSwipeOpen: (rowId: string) => void;
 }) {
+  const { theme, styles } = useStyles();
+  const { width, fontScale } = useWindowDimensions();
+  const compactLayout = width < 360 || fontScale > 1.3;
   const isOverdue = isTaskOverdueForDisplay(task);
   const displayStatus: MaintenanceTask["status"] = isOverdue ? "overdue" : task.status;
   const description = visibleTaskDescription(task);
@@ -1651,6 +1660,7 @@ function TaskRow({
       disabled={completing}
     >
       <View style={styles.taskRow}>
+        {!compactLayout ? <JournalDate value={task.timing.dueDate} /> : null}
         <Pressable
           accessibilityLabel={`Markér ${task.title} som udført`}
           accessibilityRole="button"
@@ -1662,7 +1672,7 @@ function TaskRow({
             completing ? styles.disabled : null
           ]}
         >
-          {completing ? <ActivityIndicator color={theme.primary} size="small" /> : null}
+          <View style={styles.completeIndicator}>{completing ? <ActivityIndicator color={theme.primary} size="small" /> : null}</View>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -1673,11 +1683,12 @@ function TaskRow({
           <Text style={[styles.taskTiming, isOverdue ? styles.warningText : null]}>
             {formatTiming(task)}
           </Text>
+          {compactLayout ? <Text style={styles.metaText}>{formatStatus(displayStatus)}</Text> : null}
           {description ? <Text style={styles.compactBodyText}>{description}</Text> : null}
           {priceText ? <Text style={styles.metaText}>Pris · {priceText}</Text> : null}
           <Text style={styles.metaText}>{formatSource(task, currentUserId)}</Text>
         </Pressable>
-        <Pill tone={isOverdue ? "warning" : "default"}>{formatStatus(displayStatus)}</Pill>
+        {!compactLayout ? <Pill tone={isOverdue ? "warning" : "default"}>{formatStatus(displayStatus)}</Pill> : null}
       </View>
     </SwipeActionRow>
   );
@@ -1734,6 +1745,7 @@ function HouseOnboarding({
   pendingHouseInvitations: AppBootstrapResponse["pendingHouseInvitations"];
   onAcceptInvitation: (invitationId: string) => void;
 }) {
+  const { theme, styles } = useStyles();
   if (step === "progress") {
     return (
       <View style={styles.stack}>
@@ -1808,10 +1820,10 @@ function HouseOnboarding({
 
   return (
     <View style={styles.stack}>
-      {pendingHouseInvitations.length > 0 ? <Card variant="soft"><Text style={styles.eyebrow}>DU ER INVITERET</Text><Text style={styles.cardTitle}>Du har adgang til invitationer</Text><Text style={styles.bodyText}>Du behøver ikke oprette en bolig selv. Accepter en invitation for at få huset tilføjet.</Text>{pendingHouseInvitations.map((invitation) => <View key={invitation.id} style={styles.invitationCard}><View style={styles.invitationText}><Text style={styles.menuText}>{invitation.addressLabel}</Text><Text style={styles.menuMeta}>Inviteret af {invitation.inviterName}</Text></View><PrimaryButton compact label="Accepter" onPress={() => onAcceptInvitation(invitation.id)} /></View>)}</Card> : null}
-      {pendingClaimNotice ? <Card><Text style={styles.cardTitle}>Adgangsanmodning afventer</Text><Text style={styles.bodyText}>{pendingClaimNotice}</Text></Card> : null}
+      {pendingHouseInvitations.length > 0 ? <Card variant="soft"><Text style={styles.eyebrow}>DU ER INVITERET</Text><Text accessibilityRole="header" style={styles.cardTitle}>Du har adgang til invitationer</Text><Text style={styles.bodyText}>Du behøver ikke oprette en bolig selv. Accepter en invitation for at få huset tilføjet.</Text>{pendingHouseInvitations.map((invitation) => <View key={invitation.id} style={styles.invitationCard}><View style={styles.invitationText}><Text style={styles.menuText}>{invitation.addressLabel}</Text><Text style={styles.menuMeta}>Inviteret af {invitation.inviterName}</Text></View><PrimaryButton compact label="Accepter" onPress={() => onAcceptInvitation(invitation.id)} /></View>)}</Card> : null}
+      {pendingClaimNotice ? <Card><Text accessibilityRole="header" style={styles.cardTitle}>Adgangsanmodning afventer</Text><Text style={styles.bodyText}>{pendingClaimNotice}</Text></Card> : null}
       <Card>
-        <Text style={styles.emptyTitle}>{isAddHouse ? "Tilføj bolig" : "Kom i gang med dit hus"}</Text>
+        <Text style={styles.emptyTitle}>{isAddHouse ? "Tilføj bolig" : "Hvor bor du?"}</Text>
         <Text style={styles.bodyText}>
           {isAddHouse
             ? "Find en adresse for at tilføje endnu en bolig til din profil."
@@ -1867,7 +1879,7 @@ function HouseOnboarding({
                   pressed ? styles.addressOptionPressed : null
                 ]}
               >
-                <Text style={styles.cardTitle}>{suggestion.label}</Text>
+                <Text accessibilityRole="header" style={styles.cardTitle}>{suggestion.label}</Text>
               </Pressable>
             );
           })}
@@ -1892,6 +1904,7 @@ function HouseOnboarding({
 function DashboardScreen({
   house,
   houses,
+  photo,
   publicDataSummary,
   tasks,
   onboarding,
@@ -1904,6 +1917,7 @@ function DashboardScreen({
 }: {
   house: SavedHouse | null;
   houses: SavedHouse[];
+  photo: ImageURISource | undefined;
   publicDataSummary: HousePublicDataSummary | null;
   tasks: MaintenanceTask[];
   onboarding: React.ComponentProps<typeof HouseOnboarding>;
@@ -1914,6 +1928,7 @@ function DashboardScreen({
   onSelectHouse: (houseId: HouseId) => void;
   onAddHouse: () => void;
 }) {
+  const { styles } = useStyles();
   if (!house || onboarding.step === "progress" || onboarding.step === "publicDataIssue") {
     return (
       <View style={styles.stack}>
@@ -1939,11 +1954,14 @@ function DashboardScreen({
   return (
     <View style={styles.stack}>
       <View style={styles.dashboardHeaderRow}>
-        <View style={styles.dashboardHeaderSection}><SectionHeader title="Overblik" eyebrow="Matriva" subtitle="Det vigtigste om dit hus lige nu." /></View>
+        <Text accessibilityRole="header" style={styles.cardTitle}>Overblik</Text>
         <HouseSelector compact houses={houses} selectedHouse={house} onSelectHouse={onSelectHouse} onAddHouse={onAddHouse} />
       </View>
 
-      <HouseStatusCard house={house} publicDataSummary={publicDataSummary} />
+      <HousePortrait address={house.addressLabel} photo={photo}
+        detail={publicDataSummary?.status === "available" ? publicDataSummary.primary.title ?? "BBR-oplysninger hentet" :
+          publicDataSummary?.status === "partial" ? "Delvise BBR-oplysninger" :
+          publicDataSummary?.status === "ambiguous" ? "BBR kræver afklaring" : "BBR-oplysninger mangler"} />
 
       <MaintenanceSummary
         activeTasks={activeTasks}
@@ -1960,6 +1978,7 @@ function DashboardScreen({
 
 
 function SubscriptionScreen({ entitlements, apiClient, onBack, onEntitlementsChanged }: { entitlements: AppBootstrapResponse["entitlements"]; apiClient: ReturnType<typeof createMatrivaApiClient>; onBack: () => void; onEntitlementsChanged: (value: AppBootstrapResponse["entitlements"]) => void }) {
+  const { styles } = useStyles();
   return (
     <View style={styles.stack}>
       <AppleSubscriptionScreen entitlements={entitlements} apiClient={apiClient} onBack={onBack} onEntitlementsChanged={onEntitlementsChanged} />
@@ -1968,6 +1987,7 @@ function SubscriptionScreen({ entitlements, apiClient, onBack, onEntitlementsCha
 }
 
 function HouseSelector({ houses, selectedHouse, onSelectHouse, onAddHouse, compact = false }: { houses: SavedHouse[]; selectedHouse: SavedHouse | null; onSelectHouse: (houseId: HouseId) => void; onAddHouse: () => void; compact?: boolean }) {
+  const { styles } = useStyles();
   const [visible, setVisible] = useState(false);
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel="Vælg aktiv bolig" onPress={() => setVisible(true)} style={({ pressed }) => [styles.houseSelector, compact ? styles.houseSelectorCompact : null, pressed ? styles.secondaryButtonPressed : null]}>
@@ -1977,7 +1997,7 @@ function HouseSelector({ houses, selectedHouse, onSelectHouse, onAddHouse, compa
     <Modal animationType="fade" transparent visible={visible} onRequestClose={() => setVisible(false)}>
       <Pressable style={styles.houseSelectorBackdrop} onPress={() => setVisible(false)}>
         <Pressable style={styles.houseSelectorModal} onPress={(event) => event.stopPropagation()}>
-          <View style={styles.houseSelectorModalHeader}><Text style={styles.ownerClaimTitle}>Vælg bolig</Text><Pressable accessibilityRole="button" accessibilityLabel="Luk boligvælger" onPress={() => setVisible(false)}><Text style={styles.houseSelectorClose}>Luk</Text></Pressable></View>
+          <View style={styles.houseSelectorModalHeader}><Text accessibilityRole="header" style={styles.ownerClaimTitle}>Vælg bolig</Text><Pressable accessibilityRole="button" accessibilityLabel="Luk boligvælger" style={styles.textAction} onPress={() => setVisible(false)}><Text style={styles.houseSelectorClose}>Luk</Text></Pressable></View>
           {houses.map((house) => <Pressable key={house.id} accessibilityRole="button" onPress={() => { setVisible(false); onSelectHouse(house.id); }} style={({ pressed }) => [styles.houseOption, house.id === selectedHouse?.id ? styles.houseOptionSelected : null, pressed ? styles.secondaryButtonPressed : null]}><View style={styles.houseSelectorText}><Text style={styles.houseOptionAddress}>{house.addressLabel}</Text><Text style={styles.menuMeta}>{house.bfeNumber ? `BFE ${house.bfeNumber}` : "BFE ikke registreret"}</Text></View>{house.id === selectedHouse?.id ? <Text style={styles.houseOptionCheck}>✓</Text> : null}</Pressable>)}
           <Pressable accessibilityRole="button" onPress={() => { setVisible(false); onAddHouse(); }} style={({ pressed }) => [styles.houseOption, styles.houseOptionAdd, pressed ? styles.secondaryButtonPressed : null]}><Text style={styles.houseOptionAddText}>Tilføj bolig</Text><Text style={styles.menuMeta}>Søg efter en ny adresse</Text></Pressable>
         </Pressable>
@@ -1987,18 +2007,20 @@ function HouseSelector({ houses, selectedHouse, onSelectHouse, onAddHouse, compa
 }
 
 function HouseDefaultCheckbox({ checked, onPress }: { checked: boolean; onPress: () => void }) {
-  return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} accessibilityLabel="Brug som standardbolig" onPress={(event) => { event.stopPropagation(); onPress(); }} style={[styles.defaultHouseCheckbox, checked ? styles.defaultHouseCheckboxChecked : null]}>
-    {checked ? <Text style={styles.defaultHouseCheckboxMark}>✓</Text> : null}
+  const { styles } = useStyles();
+  return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} accessibilityLabel="Brug som standardbolig" onPress={(event) => { event.stopPropagation(); onPress(); }} style={styles.defaultHouseCheckbox}>
+    <View style={[styles.defaultHouseCheckboxVisual, checked ? styles.defaultHouseCheckboxChecked : null]}>{checked ? <Text style={styles.defaultHouseCheckboxMark}>✓</Text> : null}</View>
   </Pressable>;
 }
 
 function LoginHouseSelectionModal({ houses, onSelect }: { houses: SavedHouse[]; onSelect: (houseId: HouseId, useAsDefault: boolean) => void }) {
+  const { styles } = useStyles();
   const [defaultHouseId, setDefaultHouseId] = useState<HouseId | null>(null);
   return <Modal animationType="fade" transparent visible onRequestClose={() => undefined}>
     <View style={styles.ownerClaimBackdrop}>
       <View style={styles.ownerClaimModal}>
         <Text style={styles.eyebrow}>VÆLG BOLIG</Text>
-        <Text style={styles.ownerClaimTitle}>Hvilken bolig vil du bruge?</Text>
+        <Text accessibilityRole="header" style={styles.ownerClaimTitle}>Hvilken bolig vil du bruge?</Text>
         <Text style={styles.compactBodyText}>Vælg en bolig for at fortsætte.</Text>
         {houses.map((house) => <Pressable key={house.id} accessibilityRole="button" onPress={() => onSelect(house.id, defaultHouseId === house.id)} style={styles.houseOption}><View style={styles.houseSelectorText}><Text style={styles.houseOptionAddress}>{house.addressLabel}</Text><Text style={styles.menuMeta}>{house.bfeNumber ? `BFE ${house.bfeNumber}` : "BFE ikke registreret"}</Text></View><View style={styles.houseDefaultChoice}><HouseDefaultCheckbox checked={defaultHouseId === house.id} onPress={() => setDefaultHouseId((current) => current === house.id ? null : house.id)} /><Text style={styles.houseSelectorChevron}>›</Text></View></Pressable>)}
         <Text style={styles.compactBodyText}>Markér checkboxen ud for en bolig, hvis den skal bruges som standard næste gang.</Text>
@@ -2008,11 +2030,12 @@ function LoginHouseSelectionModal({ houses, onSelect }: { houses: SavedHouse[]; 
 }
 
 function OwnerClaimInbox({ claims, onResolve }: { claims: AppBootstrapResponse["ownerPendingHouseClaims"]; onResolve: (claimId: string, decision: "approve" | "reject") => void }) {
+  const { styles } = useStyles();
   return <Card variant="soft">
     <Text style={styles.eyebrow}>NY ADGANGSANMODNING</Text>
-    <Text style={styles.cardTitle}>{claims.length === 1 ? "En bruger vil have adgang" : `${claims.length} brugere vil have adgang`}</Text>
+    <Text accessibilityRole="header" style={styles.cardTitle}>{claims.length === 1 ? "En bruger vil have adgang" : `${claims.length} brugere vil have adgang`}</Text>
     {claims.map((claim) => <View key={claim.id} style={styles.stack}>
-      <Text style={styles.bodyText}><Text style={styles.cardTitle}>{claim.requesterName}</Text> ønsker adgang til {claim.addressLabel}.</Text>
+      <Text style={styles.bodyText}><Text accessibilityRole="header" style={styles.cardTitle}>{claim.requesterName}</Text> ønsker adgang til {claim.addressLabel}.</Text>
       <Text style={styles.metaText}>Matrikel/BFE: {claim.bfeNumber ?? "Ikke registreret"}</Text>
       <View style={styles.inlineActions}>
         <PrimaryButton compact label="Giv adgang" onPress={() => onResolve(claim.id, "approve")} />
@@ -2023,14 +2046,15 @@ function OwnerClaimInbox({ claims, onResolve }: { claims: AppBootstrapResponse["
 }
 
 function OwnerClaimModal({ claims, onResolve, onDefer }: { claims: AppBootstrapResponse["ownerPendingHouseClaims"]; onResolve: (claimId: string, decision: "approve" | "reject") => void; onDefer: (claimId: string) => void }) {
+  const { styles } = useStyles();
   const claim = claims[0];
   return <Modal animationType="fade" transparent visible={Boolean(claim)} onRequestClose={() => claim && onDefer(claim.id)}>
     <View style={styles.ownerClaimBackdrop}>
       <View style={styles.ownerClaimModal}>
         <Text style={styles.eyebrow}>NY ADGANGSANMODNING</Text>
-        <Text style={styles.ownerClaimTitle}>En bruger ønsker adgang</Text>
+        <Text accessibilityRole="header" style={styles.ownerClaimTitle}>En bruger ønsker adgang</Text>
         {claim ? <>
-          <Text style={styles.bodyText}><Text style={styles.cardTitle}>{claim.requesterName}</Text> ønsker adgang til:</Text>
+          <Text style={styles.bodyText}><Text accessibilityRole="header" style={styles.cardTitle}>{claim.requesterName}</Text> ønsker adgang til:</Text>
           <View style={styles.ownerClaimAddress}><Text style={styles.ownerClaimAddressText}>{claim.addressLabel}</Text><Text style={styles.metaText}>Matrikel/BFE · {claim.bfeNumber ?? "Ikke registreret"}</Text></View>
           <Text style={styles.compactBodyText}>Du kan give adgang nu eller finde anmodningen senere under Mere → Deling & adgang.</Text>
           <View style={styles.ownerClaimActions}>
@@ -2063,6 +2087,7 @@ function ImprovementDetailPanel({
   onUnlinkDocument: (id: string) => void;
   onArchive: () => void;
 }) {
+  const { styles } = useStyles();
   return null; /*
   const [title, setTitle] = useState(project.title);
   const [description, setDescription] = useState(project.description ?? "");
@@ -2135,6 +2160,7 @@ function ImprovementDetailPanel({
 }
 
 function SimpleImprovementDetail({ project, documents, onUpdate, onDelete, onAttach, onDetach, pendingDocumentName, pendingDocumentMimeType, onRemovePending, onPickDocument, onStartAddDocument, onUploadPending }: { project: any; documents: HouseDocument[]; onUpdate: (input: any) => void; onDelete: () => void; onAttach: (documentId: any) => void; onDetach: (documentId: any) => void; pendingDocumentName: string | null; pendingDocumentMimeType: HouseDocument["mimeType"] | null; onRemovePending: () => void; onPickDocument: (source: "camera" | "library" | "file") => void; onStartAddDocument: (pendingCount?: number) => boolean; onUploadPending: () => void }) {
+  const { theme, styles } = useStyles();
   const [title, setTitle] = useState(project.title);
   const [description, setDescription] = useState(project.description ?? "");
   const [amount, setAmount] = useState(project.totalAmountMinor === null ? "" : formatDkkPrice(project.totalAmountMinor).replace(/\s?kr\.$/, ""));
@@ -2143,7 +2169,7 @@ function SimpleImprovementDetail({ project, documents, onUpdate, onDelete, onAtt
   const [category, setCategory] = useState(project.category);
   return <View style={styles.stack}>
     <Card>
-      <Text style={styles.cardTitle}>Forbedring</Text>
+      <Text accessibilityRole="header" style={styles.cardTitle}>Forbedring</Text>
       <Text style={styles.label}>Titel</Text>
       <TextInput value={title} onChangeText={setTitle} style={styles.input} />
       <Text style={styles.label}>Afsluttet dato</Text>
@@ -2163,7 +2189,7 @@ function SimpleImprovementDetail({ project, documents, onUpdate, onDelete, onAtt
       <PrimaryButton label="Gem ændringer" onPress={() => { const parsed = parseDanishPriceInput(amount); if (parsed.ok && completedDate) onUpdate({ title: title.trim(), completedDate, description: description.trim() || null, category, totalAmountMinor: parsed.amountMinor }); }} />
     </Card>
     <Card>
-      <Text style={styles.cardTitle}>Dokumenter</Text>
+      <Text accessibilityRole="header" style={styles.cardTitle}>Dokumenter</Text>
       {project.documents.map((doc: HouseDocument) => <PendingDocumentRow key={doc.id} fileName={doc.title ?? doc.originalFilename} mimeType={doc.mimeType} statusText={doc.documentType ?? "Dokument"} onRemove={() => onDetach(doc.id)} />)}
       {pendingDocumentName && pendingDocumentMimeType ? <><PendingDocumentRow fileName={pendingDocumentName} mimeType={pendingDocumentMimeType} onRemove={onRemovePending} /><PrimaryButton label="Upload og tilknyt" onPress={onUploadPending} /></> : null}
       <SecondaryButton label="Tilføj dokument" onPress={() => { if (onStartAddDocument(pendingDocumentName ? 1 : 0)) showDocumentSourcePicker(onPickDocument); }} />
@@ -2179,8 +2205,7 @@ function HouseScreen({
   improvements,
   houseDocuments,
   housePhoto,
-  housePhotoUri,
-  housePhotoHeaders,
+  photoSource,
   onboarding,
   houseView,
   improvementTitle,
@@ -2246,8 +2271,7 @@ function HouseScreen({
   improvements: HouseImprovement[];
   houseDocuments: HouseDocument[];
   housePhoto: HouseMedia | null;
-  housePhotoUri: string | null;
-  housePhotoHeaders: Record<string, string> | undefined;
+  photoSource: ImageURISource | undefined;
   onboarding: React.ComponentProps<typeof HouseOnboarding>;
   houseView: HouseView;
   improvementTitle: string;
@@ -2307,6 +2331,7 @@ function HouseScreen({
   onRemoveImprovementDocument: (index: number) => void;
   onUploadImprovementDocument: () => void;
 }) {
+  const { theme, styles } = useStyles();
   if (!house) {
     return <HouseOnboarding {...onboarding} />;
   }
@@ -2330,13 +2355,13 @@ function HouseScreen({
             >
               <MaterialCommunityIcons color={theme.primary} name="refresh" size={22} />
             </Pressable>
-            <SecondaryButton label="Tilbage" onPress={onBackToHouse} />
+            <SecondaryButton label="‹ Tilbage" onPress={onBackToHouse} />
           </View>
         </View>
         <Card>
           {publicDataProfile ? (
             <>
-              <Text style={styles.cardTitle}>{publicDataProfile.title}</Text>
+              <Text accessibilityRole="header" style={styles.cardTitle}>{publicDataProfile.title}</Text>
               {publicDataProfile.subtitle ? (
                 <Text style={styles.compactBodyText}>{publicDataProfile.subtitle}</Text>
               ) : null}
@@ -2379,8 +2404,8 @@ function HouseScreen({
     return (
       <View style={styles.stack}>
         <View style={styles.screenTitleRow}>
+          <SecondaryButton label="‹ Tilbage" onPress={onBackToHouse} />
           <SectionHeader title="Forbedringer" subtitle="Husets historik, nyeste først." />
-          <SecondaryButton label="Tilbage" onPress={onBackToHouse} />
         </View>
         <PrimaryButton label="+ Tilføj forbedring" onPress={onOpenAddImprovement} />
         {isLoadingImprovements ? (
@@ -2396,7 +2421,7 @@ function HouseScreen({
         ) : (
           <View style={styles.taskList}>
             {[...improvements]
-              .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+              .sort((a, b) => b.completedDate.localeCompare(a.completedDate) || b.createdAt.localeCompare(a.createdAt))
               .map((improvement) => (
               <ImprovementCard key={improvement.id} improvement={improvement} onPress={() => onOpenImprovement(improvement)} />
               ))}
@@ -2408,15 +2433,15 @@ function HouseScreen({
 
   if (houseView === "improvementDetail") {
     const project = selectedImprovement;
-    return <View style={styles.stack}><View style={styles.screenTitleRow}><SectionHeader title={project?.title ?? "Forbedring"} subtitle="Afsluttet forbedring" /><SecondaryButton label="Tilbage" onPress={onBackToHouse} /></View>{project ? <SimpleImprovementDetail project={project} documents={houseDocuments} onUpdate={onUpdateProject} onDelete={onDeleteImprovement} onAttach={(documentId) => onLinkDocument({ documentId })} onDetach={onUnlinkDocument} pendingDocumentName={pendingDocumentName} pendingDocumentMimeType={pendingDocumentMimeType} onRemovePending={onRemovePendingDocument} onPickDocument={onPickImprovementDocument} onStartAddDocument={onStartAddDocument} onUploadPending={onUploadImprovementDocument} /> : <ActivityIndicator color={theme.primary} />}</View>;
+    return <View style={styles.stack}><View style={styles.screenTitleRow}><SecondaryButton label="‹ Tilbage" onPress={onBackToHouse} /><SectionHeader title={project?.title ?? "Forbedring"} subtitle="Afsluttet forbedring" /></View>{project ? <SimpleImprovementDetail project={project} documents={houseDocuments} onUpdate={onUpdateProject} onDelete={onDeleteImprovement} onAttach={(documentId) => onLinkDocument({ documentId })} onDetach={onUnlinkDocument} pendingDocumentName={pendingDocumentName} pendingDocumentMimeType={pendingDocumentMimeType} onRemovePending={onRemovePendingDocument} onPickDocument={onPickImprovementDocument} onStartAddDocument={onStartAddDocument} onUploadPending={onUploadImprovementDocument} /> : <ActivityIndicator color={theme.primary} />}</View>;
   }
 
   if (houseView === "addImprovement") {
     return (
       <View style={styles.stack}>
         <View style={styles.screenTitleRow}>
-          <SectionHeader title="Tilføj forbedring" subtitle="Gem en renovering eller større ændring." />
           <SecondaryButton label="Tilbage" disabled={isSavingImprovement} onPress={onBackToHouse} />
+          <SectionHeader title="Tilføj forbedring" subtitle="Gem en renovering eller større ændring." />
         </View>
         <Card variant="plain">
           <View style={styles.formSection}>
@@ -2569,23 +2594,10 @@ function HouseScreen({
             onRefreshPublicData={onRefreshPublicData}
           />
         </View>
-        {housePhoto ? (
-          <Image
-            accessibilityIgnoresInvertColors
-            accessibilityLabel="Foto af huset"
-            resizeMode="cover"
-            source={{
-              uri: housePhotoUri ?? "",
-              headers: housePhotoHeaders
-            }}
-            style={styles.housePhoto}
-          />
-        ) : null}
+        <HousePortrait address={house.addressLabel}
+          photo={photoSource}
+          detail={`${identityType} · ${updatedAtLabel(publicDataProfile?.fetchedAt ?? publicDataSummary?.fetchedAt)}`} />
         <View style={styles.houseIdentity}>
-          <Text style={styles.houseAddress}>{formatHouseAddressLabel(house.addressLabel)}</Text>
-          <Text style={styles.houseMeta}>
-            {identityType} · {updatedAtLabel(publicDataProfile?.fetchedAt ?? publicDataSummary?.fetchedAt)}
-          </Text>
           {publicDataProfile?.status === "partial" || publicDataProfile?.status === "ambiguous" ? (
             <Text style={styles.houseStatusMeta}>
               {publicDataProfile.status === "ambiguous" ? "BBR kræver afklaring" : "Delvist BBR-opslag"}
@@ -2596,29 +2608,18 @@ function HouseScreen({
       </View>
 
       <View style={styles.overviewGrid}>
-        {overviewFactOrder.map((key) => {
-          const value =
-            key === "housing_type"
-              ? houseTypeValue
-              : key === "residential_area"
-                ? totalAreaValue
-                : key === "heating"
-                  ? productHeatingValue(factMap.get(key), heatingSourceFact)
-                  : productFactValue(factMap.get(key));
-
-          return (
-            <View
-              accessible
-              accessibilityLabel={`${overviewFactLabels[key]}: ${value}`}
-              key={key}
-              style={styles.overviewFactCard}
-            >
-              <MaterialCommunityIcons color={theme.primary} name={overviewFactIcons[key] as React.ComponentProps<typeof MaterialCommunityIcons>["name"]} size={key === "cadastral_number" ? 23 : 20} />
-              <Text style={styles.overviewFactLabel}>{overviewFactLabels[key]}</Text>
-              <Text style={styles.overviewFactValue}>{value}</Text>
-            </View>
-          );
-        })}
+        {[
+          ["Samlet areal", totalAreaValue],
+          ["Byggeår", productFactValue(factMap.get("construction_year"))],
+          ["Værelser", productFactValue(factMap.get("rooms"))]
+        ].map(([label, value]) => <View key={label} accessible accessibilityLabel={`${label}: ${value}`} style={styles.overviewFactCard}>
+          <Text style={styles.overviewFactValue}>{value}</Text>
+          <Text style={styles.metaText}>{label}</Text>
+        </View>)}
+      </View>
+      <View>
+        <InfoRow label="Varme" value={productHeatingValue(factMap.get("heating"), heatingSourceFact)} />
+        <InfoRow label="Matrikel" value={productFactValue(factMap.get("cadastral_number"))} />
       </View>
 
       <Pressable
@@ -2633,7 +2634,7 @@ function HouseScreen({
 
       <View style={styles.sectionBlock}>
         <View style={styles.inlineSectionHeader}>
-          <Text style={styles.inlineSectionTitle}>Forbedringer</Text>
+          <Text accessibilityRole="header" style={styles.inlineSectionTitle}>Forbedringer</Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Se alle forbedringer"
@@ -2669,7 +2670,7 @@ function HouseScreen({
         style={({ pressed }) => [styles.documentArchiveRow, pressed ? styles.linkRowPressed : null]}
       >
         <View style={styles.taskTitleGroup}>
-          <Text style={styles.cardTitle}>Dokumentarkiv</Text>
+          <Text accessibilityRole="header" style={styles.cardTitle}>Dokumentarkiv</Text>
           <Text style={styles.compactBodyText}>
             Se boligpapirer, kvitteringer og dokumentation
           </Text>
@@ -2695,63 +2696,34 @@ function HousePhotoMenu({
   onRemovePhoto: () => void;
   onRefreshPublicData: () => void;
 }) {
-  return (
-    <View style={styles.houseMenu}>
-      <SecondaryButton
-        label={isUploading ? "Uploader..." : hasPhoto ? "Skift husfoto" : "Tilføj husfoto"}
-        disabled={isUploading}
-        onPress={onAddPhoto}
-      />
-      <View style={styles.houseMenuInline}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Tag husfoto"
-          disabled={isUploading}
-          onPress={onTakePhoto}
-          style={({ pressed }) => [
-            styles.iconAction,
-            pressed && !isUploading ? styles.secondaryButtonPressed : null,
-            isUploading ? styles.disabled : null
-          ]}
-        >
-          <Text style={styles.iconActionText}>◎</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Opdater BBR"
-          disabled={isUploading}
-          onPress={onRefreshPublicData}
-          style={({ pressed }) => [
-            styles.iconAction,
-            pressed && !isUploading ? styles.secondaryButtonPressed : null
-          ]}
-        >
-          <Text style={styles.iconActionText}>↻</Text>
-        </Pressable>
-        {hasPhoto ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Fjern husfoto"
-            disabled={isUploading}
-            onPress={onRemovePhoto}
-            style={({ pressed }) => [
-              styles.iconAction,
-              pressed && !isUploading ? styles.secondaryButtonPressed : null,
-              isUploading ? styles.disabled : null
-            ]}
-          >
-            <Text style={styles.iconActionText}>×</Text>
-          </Pressable>
-        ) : null}
-      </View>
-    </View>
-  );
+  const { theme, styles } = useStyles();
+  const [expanded, setExpanded] = useState(false);
+  const items = [
+    { label: hasPhoto ? "Skift husfoto" : "Vælg husfoto", action: onAddPhoto },
+    { label: "Tag husfoto", action: onTakePhoto },
+    { label: "Opdatér BBR", action: onRefreshPublicData },
+    ...(hasPhoto ? [{ label: "Fjern husfoto", action: onRemovePhoto }] : [])
+  ];
+  return <View style={styles.houseMenu}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Handlinger for huset"
+      accessibilityState={{ expanded, disabled: isUploading }} disabled={isUploading}
+      onPress={() => setExpanded(!expanded)} style={styles.iconAction}>
+      {isUploading ? <ActivityIndicator color={theme.primary} /> :
+        <MaterialCommunityIcons color={theme.primary} name="dots-horizontal" size={23} />}
+    </Pressable>
+    {expanded ? items.map(item =>
+      <SecondaryButton compact key={item.label} label={item.label}
+        onPress={() => { setExpanded(false); item.action(); }} />
+    ) : null}
+  </View>;
 }
 
 function ImprovementCard({ improvement, onPress = () => undefined }: { improvement: HouseImprovement; onPress?: () => void }) {
+  const { styles } = useStyles();
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={styles.improvementCard}>
-      <View style={styles.cardHeaderRow}>
+      <View style={styles.journalRow}>
+        <JournalDate value={improvement.completedDate} />
         <View style={styles.taskTitleGroup}>
           <Text style={styles.taskRowTitle}>{improvement.title}</Text>
           <Text style={styles.metaText}>{improvementMeta(improvement)}</Text>
@@ -2838,6 +2810,7 @@ function MaintenanceHistoryRow({
   entry: MaintenanceHistoryEntry;
   onPress?: () => void;
 }) {
+  const { styles } = useStyles();
   const meta = [
     formatDisplayDate(entry.completedDate),
     entry.priceAmountMinor !== null
@@ -2847,9 +2820,12 @@ function MaintenanceHistoryRow({
   ].filter(Boolean);
 
   const content = (
-    <View style={styles.historyRow}>
-      <Text style={styles.taskRowTitle}>{entry.title}</Text>
-      <Text style={styles.metaText}>{meta.join(" · ")}</Text>
+    <View style={styles.journalRow}>
+      <JournalDate value={entry.completedDate} />
+      <View style={styles.taskTitleGroup}>
+        <Text style={styles.taskRowTitle}>{entry.title}</Text>
+        <Text style={styles.metaText}>{meta.join(" · ")}</Text>
+      </View>
     </View>
   );
 
@@ -3027,6 +3003,7 @@ function HouseEnrichmentCard({
     status?: "present" | "absent" | "unknown";
   }) => void;
 }) {
+  const { theme, styles } = useStyles();
   const [enrichmentField, setEnrichmentField] = useState<string | null>(null);
   const [enrichmentValue, setEnrichmentValue] = useState("");
 
@@ -3065,7 +3042,7 @@ function HouseEnrichmentCard({
 
   return (
     <Card>
-      <Text style={styles.cardTitle}>Om dit hus</Text>
+      <Text accessibilityRole="header" style={styles.cardTitle}>Om dit hus</Text>
       <Text style={styles.compactBodyText}>
         Nu hvor opgaven er tilføjet, kan du udfylde oplysninger om dit hus. Det er frivilligt, og du kan altid fortsætte.
       </Text>
@@ -3163,6 +3140,7 @@ function MaintenanceCatalogScreen({
   onBack: () => void;
   onOpenItem: (item: MaintenanceCatalogItem) => void;
 }) {
+  const { theme, styles } = useStyles();
   const [scope, setScope] = useState<"recommended" | "all">("recommended");
   const [searchQuery, setSearchQuery] = useState("");
   const normalizedSearchQuery = searchQuery.trim().toLowerCase();
@@ -3190,7 +3168,7 @@ function MaintenanceCatalogScreen({
 
   return (
     <View style={styles.stack}>
-      <SecondaryButton label="Tilbage" onPress={onBack} />
+      <SecondaryButton label="‹ Tilbage" onPress={onBack} />
       <SectionHeader title="Find opgaver" subtitle="Se vedligehold, der passer til dit hus." />
       <View style={styles.catalogSearchRow}>
         <TextInput
@@ -3260,6 +3238,19 @@ function MaintenanceCatalogScreen({
       )}
     </View>
   );
+}
+
+function MaintenanceNavigation({ history, onSwitch }: { history: boolean; onSwitch: () => void }) {
+  const { styles } = useStyles();
+  return <View style={styles.maintenanceNavigation}>
+    {["Aktive", "Historik"].map((label, index) => {
+      const selected = history === (index === 1);
+      return <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected }}
+        onPress={selected ? undefined : onSwitch} style={[styles.maintenanceTab, selected ? styles.maintenanceTabSelected : null]}>
+        <Text style={styles.menuText}>{label}</Text>
+      </Pressable>;
+    })}
+  </View>;
 }
 
 function MaintenanceScreen({
@@ -3364,7 +3355,7 @@ function MaintenanceScreen({
   onReverseHistory: (noteHandling: "keep_as_draft" | "discard") => void;
   isReversingHistory: boolean;
   historyReversalError: string | null;
-  onUpdateTask: (task: MaintenanceTask, patch: { title?: string; description?: string | null; timing?: MaintenanceTask["timing"]; priceAmountMinor?: number | null; priceCurrency?: "DKK"; recurrence?: MaintenanceTask["recurrence"] }) => void;
+  onUpdateTask: (task: MaintenanceTask, patch: { title?: string; description?: string | null; timing?: MaintenanceTask["timing"]; priceAmountMinor?: number | null; priceCurrency?: "DKK"; recurrence?: MaintenanceTask["recurrence"] }) => Promise<boolean>;
   onDeleteTask: (task: MaintenanceTask) => void;
   showForm: boolean;
   showDeadlinePicker: boolean;
@@ -3402,6 +3393,7 @@ function MaintenanceScreen({
   onCancelCompletion: () => void;
   onSaveCompletion: () => void;
 }) {
+  const { theme, styles } = useStyles();
   const [detailTitle, setDetailTitle] = useState("");
   const [detailDescription, setDetailDescription] = useState("");
   const [detailDeadline, setDetailDeadline] = useState("");
@@ -3409,7 +3401,17 @@ function MaintenanceScreen({
   const [detailRecurrenceInterval, setDetailRecurrenceInterval] = useState<
     MaintenanceRecurrenceInterval | ""
   >("");
+  const [showSeasonFilters, setShowSeasonFilters] = useState(false);
   const [isTaskEditing, setIsTaskEditing] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const detailChanged = Boolean(selectedTask && (
+    detailTitle !== selectedTask.title || detailDescription !== (selectedTask.description ?? "") ||
+    detailDeadline !== (selectedTask.timing.type === "specific_deadline" ? selectedTask.timing.dueDate ?? "" : "") ||
+    detailPrice !== editablePriceValue(selectedTask.priceAmountMinor) || detailRecurrenceInterval !== (selectedTask.recurrence?.interval ?? "")
+  ));
+  const hasDraft = (isTaskEditing && detailChanged) || (showForm && Boolean(title.trim() || description.trim() || deadline || price || recurrenceInterval));
+  useNavigationGuard(hasDraft, isSaving);
+  const requestLeave = (leave: () => void) => { if (!isSaving) confirmDiscardChanges(hasDraft, leave); };
   const [showDetailDatePicker, setShowDetailDatePicker] = useState(false);
   const [openSwipeRowId, setOpenSwipeRowId] = useState<string | null>(null);
   const pendingEditTaskId = useRef<TaskId | null>(null);
@@ -3434,6 +3436,7 @@ function MaintenanceScreen({
   }
 
   useEffect(() => {
+    setDetailError(null);
     if (!selectedTask) {
       setDetailTitle("");
       setDetailDescription("");
@@ -3473,13 +3476,23 @@ function MaintenanceScreen({
   const years = Array.from(
     new Set(history.map((entry) => Number(entry.completedDate.slice(0, 4))))
   ).sort((a, b) => b - a);
-  const filteredHistory = history.filter((entry) => {
-    if (historyYearFilter && Number(entry.completedDate.slice(0, 4)) !== historyYearFilter) {
-      return false;
-    }
+  const filteredHistory = history.filter(entry => !historyYearFilter || Number(entry.completedDate.slice(0, 4)) === historyYearFilter)
+    .sort((a, b) => b.completedDate.localeCompare(a.completedDate));
 
-    return true;
-  });
+  const completionSheet = (
+    <CompletionNoteModal
+        taskTitle={completionNoteTask?.title}
+        doNotAskAgain={completionDoNotAskAgain}
+        error={completionModalError}
+        isSaving={completingTaskId !== null && completionNoteTask !== null}
+        note={completionNote}
+        onCancel={onCancelCompletion}
+        onDoNotAskAgainChange={onCompletionDoNotAskAgainChange}
+        onNoteChange={onCompletionNoteChange}
+        onSave={onSaveCompletion}
+        visible={!!completionNoteTask}
+      />
+  );
 
   if (view === "taskDetail" && selectedTask) {
     const taskCatalogItem = selectedTask.originCatalogKey
@@ -3503,19 +3516,20 @@ function MaintenanceScreen({
 
     return (
       <View style={styles.stack}>
-        <SecondaryButton label="Tilbage" onPress={onBackToMaintenance} />
+        {completionSheet}
+        <SecondaryButton label="Tilbage" disabled={isSaving} onPress={() => requestLeave(onBackToMaintenance)} />
         {isTaskEditing ? (
           <View style={styles.taskList}>
             <Text style={styles.label}>Titel</Text>
             <TextInput
-              accessibilityLabel="Titel"
+              editable={!isSaving} accessibilityLabel="Titel"
               onChangeText={setDetailTitle}
               style={styles.input}
               value={detailTitle}
             />
             <Text style={styles.label}>Note</Text>
             <TextInput
-              accessibilityLabel="Note"
+              editable={!isSaving} accessibilityLabel="Note"
               multiline
               onChangeText={setDetailDescription}
               style={[styles.input, styles.textArea]}
@@ -3524,7 +3538,7 @@ function MaintenanceScreen({
             <Text style={styles.label}>Pris</Text>
             <View style={styles.priceInputRow}>
               <TextInput
-                accessibilityLabel="Pris"
+                editable={!isSaving} accessibilityLabel="Pris"
                 keyboardType="decimal-pad"
                 inputAccessoryViewID={Platform.OS === "ios" ? numericKeyboardAccessoryId : undefined}
                 onChangeText={setDetailPrice}
@@ -3542,9 +3556,10 @@ function MaintenanceScreen({
 
                 return (
                   <Pressable
-                    accessibilityRole="button"
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: selected }}
                     key={option.key || "none"}
-                    onPress={() => setDetailRecurrenceInterval(option.key)}
+                    disabled={isSaving} onPress={() => setDetailRecurrenceInterval(option.key)}
                     style={[styles.choiceChip, selected ? styles.choiceChipSelected : null]}
                   >
                     <Text
@@ -3562,7 +3577,7 @@ function MaintenanceScreen({
             <Text style={styles.label}>Deadline</Text>
             <Pressable
               accessibilityRole="button"
-              onPress={() => setShowDetailDatePicker(true)}
+              disabled={isSaving} onPress={() => setShowDetailDatePicker(true)}
               style={styles.dateField}
             >
               <Text style={detailDeadline ? styles.dateFieldValue : styles.dateFieldPlaceholder}>
@@ -3583,12 +3598,13 @@ function MaintenanceScreen({
                 setShowDetailDatePicker(false);
               }}
             />
+            {detailError ? <InlineMessage message={detailError} tone="error" /> : null}
             <View style={[styles.buttonRow, styles.compactFormActions]}>
               <PrimaryButton
                 compact
                 label="Gem"
                 loading={isSaving}
-                onPress={() => {
+                onPress={async () => {
                   const parsedPrice = parseDanishPriceInput(detailPrice);
 
                   if (!parsedPrice.ok) {
@@ -3596,7 +3612,8 @@ function MaintenanceScreen({
                     return;
                   }
 
-                  onUpdateTask(selectedTask, {
+                  setDetailError(null);
+                  const saved = await onUpdateTask(selectedTask, {
                     title: detailTitle,
                     description: detailDescription.trim() ? detailDescription : null,
                     timing: detailDeadline
@@ -3606,13 +3623,15 @@ function MaintenanceScreen({
                     priceCurrency: "DKK",
                     recurrence: recurrenceForInterval(detailRecurrenceInterval)
                   });
-                  setIsTaskEditing(false);
+                  if (saved) setIsTaskEditing(false);
+                  else setDetailError("Opgaven blev ikke gemt. Dine ændringer er bevaret. Prøv at gemme igen.");
                 }}
               />
               <SecondaryButton
                 compact
                 label="Annuller"
-                onPress={() => {
+                disabled={isSaving}
+                onPress={() => confirmDiscardChanges(detailChanged, () => {
                   setDetailTitle(selectedTask.title);
                   setDetailDescription(selectedTask.description ?? "");
                   setDetailDeadline(
@@ -3623,20 +3642,21 @@ function MaintenanceScreen({
                   setDetailPrice(editablePriceValue(selectedTask.priceAmountMinor));
                   setDetailRecurrenceInterval(selectedTask.recurrence?.interval ?? "");
                   setIsTaskEditing(false);
-                }}
+                  setDetailError(null);
+                })}
               />
             </View>
           </View>
         ) : (
           <View style={styles.taskDetailCard}>
             <View style={styles.taskDetailHeader}>
-              <Text style={[styles.detailTitle, styles.taskDetailTitle]}>
+              <Text accessibilityRole="header" style={[styles.detailTitle, styles.taskDetailTitle]}>
                 {selectedTask.title}
               </Text>
               <Pill>{formatStatus(selectedTask.status)}</Pill>
             </View>
             {sourceText ? <Text style={styles.taskTiming}>{sourceText}</Text> : null}
-            <Text style={styles.taskTiming}>{dateText}</Text>
+            <InfoRow label="Frist" value={dateText} />
             {selectedTask.description ? (
               <Text style={styles.compactBodyText}>{selectedTask.description}</Text>
             ) : null}
@@ -3644,9 +3664,11 @@ function MaintenanceScreen({
             {priceText ? <Text style={styles.metaText}>Pris · {priceText}</Text> : null}
             {recurrenceText ? (
               <View style={styles.pillRow}>
-                <Pill>{recurrenceText}</Pill>
+                <Text style={styles.compactBodyText}>{recurrenceText}</Text>
               </View>
             ) : null}
+            {isActiveMaintenanceTask(selectedTask) ? <PrimaryButton label="Markér som udført"
+              disabled={isSaving || !!completingTaskId} onPress={() => onCompleteTask(selectedTask)} /> : null}
           </View>
         )}
         {taskCatalogItem ? (
@@ -3700,7 +3722,7 @@ function MaintenanceScreen({
     if (!catalogItem && !selectedRecommendation) {
       return (
         <View style={styles.stack}>
-          <SecondaryButton label="Tilbage" onPress={onBackToMaintenance} />
+          <SecondaryButton label="Tilbage" disabled={isSaving} onPress={() => requestLeave(onBackToMaintenance)} />
           <EmptyState title="Opgaven blev ikke fundet" body="Prøv at åbne kataloget igen." />
         </View>
       );
@@ -3719,7 +3741,7 @@ function MaintenanceScreen({
         : "Ikke relevant ud fra dine husoplysninger";
     return (
       <View style={styles.stack}>
-        <SecondaryButton label="Tilbage" onPress={onBackToMaintenance} />
+        <SecondaryButton label="Tilbage" disabled={isSaving} onPress={() => requestLeave(onBackToMaintenance)} />
         <SectionHeader title={title} subtitle="Vedligehold for dit hus" />
         <Card>
           <Text style={styles.detailTitle}>{title}</Text>
@@ -3782,7 +3804,7 @@ function MaintenanceScreen({
           recurring={historyDetail.recurrence !== null}
           visible={reverseModalVisible}
         />
-        <SecondaryButton label="Tilbage" onPress={onBackToMaintenance} />
+        <SecondaryButton label="Tilbage" disabled={isSaving} onPress={() => requestLeave(onBackToMaintenance)} />
         <SectionHeader title={historyDetail.title} subtitle={formatDisplayDate(historyDetail.completedDate)} />
         {detailMeta.length > 0 ? (
           <View style={styles.taskList}>
@@ -3820,8 +3842,9 @@ function MaintenanceScreen({
   if (view === "history") {
     return (
       <View style={styles.stack}>
-        <SecondaryButton label="Tilbage" onPress={onBackToMaintenance} />
-        <SectionHeader title="Historik" subtitle={`${filteredHistory.length} udførte opgaver`} />
+        <SectionHeader title="Vedligehold" />
+        <MaintenanceNavigation history onSwitch={onBackToMaintenance} />
+        <Text accessibilityRole="header" style={styles.cardTitle}>Historik</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll}>
           <View style={styles.filterChipRow}>
             <Pressable
@@ -3849,15 +3872,16 @@ function MaintenanceScreen({
         </ScrollView>
         <View style={styles.taskList}>
           {filteredHistory.length > 0 ? (
-            filteredHistory.map((entry) => (
-              <Pressable
-                accessibilityRole="button"
-                key={entry.id}
-                onPress={() => onOpenHistoryDetail(entry)}
-              >
-                <MaintenanceHistoryRow entry={entry} />
-              </Pressable>
-            ))
+            filteredHistory.map((entry, index) => {
+              const month = entry.completedDate.slice(0, 7);
+              const startsMonth = filteredHistory[index - 1]?.completedDate.slice(0, 7) !== month;
+              return <View key={entry.id}>
+                {startsMonth ? <Text accessibilityRole="header" style={styles.sectionEyebrow}>
+                  {dateFromDateOnly(entry.completedDate).toLocaleDateString("da-DK", { month: "long", year: "numeric" })}
+                </Text> : null}
+                <MaintenanceHistoryRow entry={entry} onPress={() => onOpenHistoryDetail(entry)} />
+              </View>;
+            })
           ) : (
             <EmptyState
               title="Ingen historik matcher filteret"
@@ -3905,21 +3929,11 @@ function MaintenanceScreen({
     ).sort(compareMaintenanceTasksByDueDate)
   );
   const laterTasks = takeSectionTasks(filteredTasks).sort(compareMaintenanceTasksByDueDate);
-  const latestHistory = history.slice(0, 3);
+
 
   return (
     <View style={styles.stack}>
-      <CompletionNoteModal
-        doNotAskAgain={completionDoNotAskAgain}
-        error={completionModalError}
-        isSaving={completingTaskId !== null && completionNoteTask !== null}
-        note={completionNote}
-        onCancel={onCancelCompletion}
-        onDoNotAskAgainChange={onCompletionDoNotAskAgainChange}
-        onNoteChange={onCompletionNoteChange}
-        onSave={onSaveCompletion}
-        visible={completionNoteTask !== null}
-      />
+      {completionSheet}
       <View style={styles.screenTitleRow}>
         <SectionHeader
           title="Vedligehold"
@@ -3932,7 +3946,7 @@ function MaintenanceScreen({
         {!showForm ? <SecondaryButton label="Opret opgave" onPress={onShowForm} /> : null}
       </View>
 
-      <FindTasksLinkRow onPress={onOpenAllRecommendations} />
+      {!showForm ? <MaintenanceNavigation history={false} onSwitch={onOpenFullHistory} /> : null}
 
       {swipeHintSeen === false && activeTasks.length > 0 ? (
         <View
@@ -3953,6 +3967,11 @@ function MaintenanceScreen({
         </View>
       ) : null}
 
+      {!showForm ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: showSeasonFilters }}
+        style={styles.seasonFilterButton} onPress={() => setShowSeasonFilters(!showSeasonFilters)}>
+        <Text style={styles.textLink}>Periode · {maintenanceFilters.find(option => option.key === filter)?.label}</Text>
+      </Pressable> : null}
+      {!showForm && showSeasonFilters ? (
       <View style={styles.maintenanceFilterGrid}>
         {maintenanceFilters.map((item) => {
           const selected = item.key === filter;
@@ -3961,6 +3980,7 @@ function MaintenanceScreen({
             <Pressable
               accessibilityRole="button"
               key={item.key}
+              accessibilityState={{ selected }}
               onPress={() => onFilterChange(item.key)}
               style={[styles.filterChip, selected ? styles.filterChipSelected : null]}
             >
@@ -3976,12 +3996,13 @@ function MaintenanceScreen({
           );
         })}
       </View>
+      ) : null}
 
       {showForm ? (
         <Card variant="plain">
           <View style={styles.formHeader}>
             <View>
-              <Text style={styles.cardTitle}>Ny vedligeholdelsesopgave</Text>
+              <Text accessibilityRole="header" style={styles.cardTitle}>Ny vedligeholdelsesopgave</Text>
               <Text style={styles.compactBodyText}>
                 Tilføj titel, eventuel note, pris, gentagelse og deadline.
               </Text>
@@ -4100,7 +4121,7 @@ function MaintenanceScreen({
               compact
               label="Annuller"
               disabled={isSaving}
-              onPress={onCancelForm}
+              onPress={() => requestLeave(onCancelForm)}
             />
             <PrimaryButton compact label="Gem opgave" loading={isSaving} onPress={onSave} />
           </View>
@@ -4181,26 +4202,7 @@ function MaintenanceScreen({
         </View>
       )}
 
-      <View style={styles.taskList}>
-        <Text style={styles.sectionEyebrow}>Historik</Text>
-        {latestHistory.length > 0 ? (
-          latestHistory.map((entry) => (
-            <MaintenanceHistoryRow
-              entry={entry}
-              key={entry.id}
-              onPress={() => onOpenHistoryDetail(entry)}
-            />
-          ))
-        ) : (
-          <EmptyState
-            title="Ingen udførte opgaver endnu"
-            body="Når du afslutter en opgave, bliver den gemt i husets historik."
-          />
-        )}
-        {history.length > 3 ? (
-          <SecondaryButton label="Vis al historik" onPress={onOpenFullHistory} />
-        ) : null}
-      </View>
+      <FindTasksLinkRow onPress={onOpenAllRecommendations} />
     </View>
   );
 }
@@ -4228,6 +4230,7 @@ function MaintenanceSection({
   openSwipeRowId: string | null;
   onSwipeOpen: (rowId: string) => void;
 }) {
+  const { styles } = useStyles();
   return (
     <View style={styles.taskList}>
       <Text style={styles.sectionEyebrow}>{title}</Text>
@@ -4257,35 +4260,15 @@ function WelcomeScreen({
   onCreateProfile: () => void;
   onLogin: () => void;
 }) {
-  const { height: windowHeight } = useWindowDimensions();
+  const { styles, isDark } = useStyles();
+  const { height: windowHeight, fontScale } = useWindowDimensions();
   const isCompact = windowHeight < 760;
-  const visualLift = Math.round(windowHeight * 0.1);
-  const welcomeBottomRef = useRef<View>(null);
-  const [fadeTop, setFadeTop] = useState<number | null>(null);
-
   return (
-    <ImageBackground
-      accessibilityIgnoresInvertColors
-      accessibilityLabel="Moderne dansk parcelhus i en grøn have"
-      imageStyle={styles.welcomeBackgroundImage}
-      resizeMode="cover"
-      source={welcomeHeroImage}
-      style={styles.welcomeBackground}
-    >
-      {fadeTop !== null ? (
-        <View
-          pointerEvents="none"
-          style={[styles.welcomeBottomFade, { top: fadeTop }]}
-        >
-          <Image
-            accessibilityElementsHidden
-            resizeMode="stretch"
-            source={welcomeBottomFadeImage}
-            style={styles.welcomeBottomFadeImage}
-          />
-        </View>
-      ) : null}
-
+    <View style={styles.welcomeBackground}>
+      <Image accessible={false} blurRadius={20} source={welcomeHeroImage} resizeMode="cover" style={styles.photoLayer} />
+      <Image accessibilityIgnoresInvertColors accessible={false} source={welcomeHeroImage} resizeMode="contain" style={styles.photoLayer} />
+      {isDark ? <View pointerEvents="none" style={styles.welcomeNight} /> : null}
+      <Image accessible={false} source={welcomeBottomFadeImage} resizeMode="stretch" style={styles.welcomeFade} />
       <SafeAreaView style={styles.welcomeSafeArea}>
         <ScrollView
           bounces={false}
@@ -4295,13 +4278,7 @@ function WelcomeScreen({
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <View
-            style={[
-              styles.welcomeBrand,
-              isCompact ? styles.welcomeBrandCompact : null,
-              { transform: [{ translateY: -visualLift }] }
-            ]}
-          >
+          <View style={styles.welcomeBrand}>
             <Image
               accessibilityElementsHidden
               resizeMode="contain"
@@ -4310,21 +4287,10 @@ function WelcomeScreen({
             />
 
             <Text style={styles.welcomeWordmark}>MATRIVA</Text>
-            <Text style={styles.welcomeTagline}>Styr på dit hus. Ét sted.</Text>
+            <Text accessibilityRole="header" style={styles.welcomeTagline}>Husets journal</Text>
           </View>
 
-          <View
-            onLayout={() => {
-              welcomeBottomRef.current?.measureInWindow((_x, y) => {
-                const nextFadeTop = Math.round(y);
-                setFadeTop((currentFadeTop) =>
-                  currentFadeTop === nextFadeTop ? currentFadeTop : nextFadeTop
-                );
-              });
-            }}
-            ref={welcomeBottomRef}
-            style={styles.welcomeBottom}
-          >
+          <View style={styles.welcomeBottom}>
             <View style={styles.welcomeActions}>
               <Pressable
                 accessibilityHint="Åbner login med din e-mailadresse"
@@ -4336,10 +4302,6 @@ function WelcomeScreen({
                 ]}
               >
                 <View style={styles.welcomeButtonContent}>
-                  <View style={styles.welcomeLockIcon}>
-                    <View style={styles.welcomeLockShackle} />
-                    <View style={styles.welcomeLockBody} />
-                  </View>
                   <Text style={styles.welcomePrimaryButtonText}>Log ind</Text>
                 </View>
               </Pressable>
@@ -4354,17 +4316,13 @@ function WelcomeScreen({
                 ]}
               >
                 <View style={styles.welcomeButtonContent}>
-                  <View style={styles.welcomeUserIcon}>
-                    <View style={styles.welcomeUserHead} />
-                    <View style={styles.welcomeUserShoulders} />
-                  </View>
                   <Text style={styles.welcomeSecondaryButtonText}>Opret konto</Text>
                 </View>
               </Pressable>
 
             </View>
 
-            <View style={styles.welcomeLegalContainer}>
+            <View style={[styles.welcomeLegalContainer, fontScale > 1.3 || windowHeight < 540 ? styles.welcomeLegalBacking : null]}>
               <Text style={styles.welcomeLegal}>
                 Ved at fortsætte accepterer du Matrivas{" "}
                 <Text
@@ -4382,19 +4340,17 @@ function WelcomeScreen({
                   privatlivspolitik
                 </Text>.
               </Text>
-              <Text style={styles.welcomeVersion}>
-                {formatAppVersionLabel(matrivaApiConfig.appVersion, matrivaApiConfig.appBuild)}
-              </Text>
             </View>
           </View>
         </ScrollView>
       </SafeAreaView>
-    </ImageBackground>
+    </View>
   );
 }
 
 function LoginScreen({
   mode,
+  error,
   email,
   message,
   devMagicLink,
@@ -4404,6 +4360,7 @@ function LoginScreen({
   onRequestLink,
   onOpenDevLink
 }: {
+  error: string | null;
   mode: Exclude<UnauthenticatedStep, "welcome">;
   email: string;
   message: string | null;
@@ -4414,24 +4371,26 @@ function LoginScreen({
   onRequestLink: () => void;
   onOpenDevLink: (url: string) => void;
 }) {
+  const { styles, theme } = useStyles();
   const isCreateMode = mode === "create";
 
   return (
     <View style={styles.stack}>
       <View style={styles.emailHeader}>
         <SecondaryButton label="Tilbage" disabled={isLoading} onPress={onBack} />
+        <View style={styles.authIcon}><MaterialCommunityIcons accessibilityElementsHidden color={theme.accent} size={29} name="email-outline" /></View>
         <SectionHeader
-          title={isCreateMode ? "Opret din Matriva-profil" : "Log ind på Matriva"}
+          title={isCreateMode ? "Opret din Matriva-profil" : "Log ind"}
           subtitle={
             isCreateMode
               ? "Indtast din e-mail. Vi sender dig et sikkert link – ingen adgangskode nødvendig."
-              : "Indtast den e-mail, du brugte, da du oprettede din profil."
+              : "Vi sender et loginlink til den e-mail, du brugte, da du oprettede din profil."
           }
         />
       </View>
       <Card>
         <View style={styles.formSection}>
-          <Text style={styles.label}>Email</Text>
+          <Text style={styles.label}>E-mail</Text>
           <TextInput
             autoCapitalize="none"
             autoCorrect={false}
@@ -4443,8 +4402,9 @@ function LoginScreen({
             value={email}
           />
         </View>
+        {error ? <InlineMessage title="Login kunne ikke gennemføres" message={error} tone="error" /> : null}
         <PrimaryButton
-          label={isCreateMode ? "Send mig linket" : "Send loginlink"}
+          label={isCreateMode ? "Send mig linket" : error ? "Send loginlink igen" : "Send loginlink"}
           loading={isLoading}
           disabled={isLoading}
           onPress={onRequestLink}
@@ -4478,6 +4438,7 @@ function ProfileOnboardingScreen({
   onLastNameChange: (value: string) => void;
   onSave: () => void;
 }) {
+  const { styles } = useStyles();
   return (
     <View style={styles.stack}>
       <SectionHeader title="Din profil" subtitle="Fortæl Matriva, hvad vi skal kalde dig." />
@@ -4521,12 +4482,13 @@ function BootstrapRetryScreen({
   isLoading: boolean;
   onRetry: () => void;
 }) {
+  const { styles } = useStyles();
   return (
     <View style={styles.stack}>
       <SectionHeader
         title="Vi kunne ikke hente din appstatus"
         subtitle={
-          "Din session er stadig gemt. Prøv igen, så henter Matriva den autoritative onboarding-state fra API'et."
+          "Du er stadig logget ind. Tjek forbindelsen, og prøv igen."
         }
       />
       <PrimaryButton
@@ -4540,11 +4502,12 @@ function BootstrapRetryScreen({
 }
 
 function UpgradeRequiredScreen() {
+  const { styles } = useStyles();
   return (
     <View style={styles.stack}>
       <SectionHeader
         title="Opdatér Matriva"
-        subtitle="Denne version af appen er ikke længere understøttet. Hent den nyeste version fra App Store eller TestFlight for at fortsætte."
+        subtitle={Platform.OS === "ios" ? "Hent den nyeste version fra App Store eller TestFlight for at fortsætte." : "Installér den nyeste tilgængelige Android-version af Matriva for at fortsætte."}
       />
     </View>
   );
@@ -4602,10 +4565,12 @@ function documentCreatedLabel(value: string) {
 }
 
 function DocumentImageGlyph() {
+  const { styles } = useStyles();
   return <View style={styles.documentImageGlyph}><View style={styles.documentImageGlyphSun} /><View style={styles.documentImageGlyphMountainLeft} /><View style={styles.documentImageGlyphMountainRight} /></View>;
 }
 
 function DocumentListIcon({ mimeType }: { mimeType: HouseDocument["mimeType"] }) {
+  const { styles } = useStyles();
   if (mimeType === "application/pdf") {
     return <View style={[styles.documentListIcon, styles.documentPdfIcon]}><Text style={styles.documentPdfIconText}>PDF</Text></View>;
   }
@@ -4614,6 +4579,7 @@ function DocumentListIcon({ mimeType }: { mimeType: HouseDocument["mimeType"] })
 }
 
 function PendingDocumentRow({ fileName, mimeType, statusText = "Klar til at blive gemt", onRemove }: { fileName: string; mimeType: HouseDocument["mimeType"]; statusText?: string; onRemove: () => void }) {
+  const { theme, styles } = useStyles();
   return (
     <View style={styles.pendingDocumentRow}>
       <DocumentListIcon mimeType={mimeType} />
@@ -4628,29 +4594,21 @@ function PendingDocumentRow({ fileName, mimeType, statusText = "Klar til at bliv
   );
 }
 
-function CategoryIcon({ category }: { category: HouseDocumentCategory }) {
-  const iconName = category === "official"
-    ? "shield-check"
-    : category === "improvements"
-      ? "tools"
-      : category === "manuals_warranties"
-        ? "folder-cog-outline"
-        : "file-document-outline";
-
-  return <View style={styles.categoryIcon}><MaterialCommunityIcons accessibilityLabel="Kategorisymbol" color={theme.primary} name={iconName} size={27} /></View>;
-}
-
 function DocumentTypeSelector({
+  disabled = false,
   value,
   onChange
 }: {
+  disabled?: boolean;
   value: HouseDocumentType | null;
   onChange: (value: HouseDocumentType) => void;
 }) {
+  const { styles } = useStyles();
   const [visible, setVisible] = useState(false);
   return (
     <>
       <Pressable
+        disabled={disabled}
         accessibilityRole="button"
         accessibilityLabel="Vælg dokumenttype"
         accessibilityHint="Åbner en liste over dokumenttyper"
@@ -4664,7 +4622,7 @@ function DocumentTypeSelector({
         <View style={styles.selectorBackdrop}>
           <Pressable accessibilityRole="button" accessibilityLabel="Luk dokumenttypevælger" onPress={() => setVisible(false)} style={styles.datePickerDismissArea} />
           <View style={styles.selectorPanel}>
-            <View style={styles.screenTitleRow}><Text style={styles.modalTitle}>Vælg dokumenttype</Text><Pressable accessibilityRole="button" onPress={() => setVisible(false)}><Text style={styles.cancelText}>Luk</Text></Pressable></View>
+            <View style={styles.screenTitleRow}><Text accessibilityRole="header" style={styles.modalTitle}>Vælg dokumenttype</Text><Pressable accessibilityRole="button" style={styles.textAction} onPress={() => setVisible(false)}><Text style={styles.cancelText}>Luk</Text></Pressable></View>
             <ScrollView keyboardShouldPersistTaps="handled">
               {documentTypeGroups.map((group) => <View key={group.label} style={styles.selectorGroup}><Text style={styles.selectorGroupTitle}>{group.label}</Text>{group.options.map(([key, label]) => <Pressable key={key} accessibilityRole="radio" accessibilityState={{ checked: value === key }} onPress={() => { onChange(key); setVisible(false); }} style={[styles.selectorOption, value === key && styles.selectorOptionSelected]}><Text style={[styles.selectorOptionText, value === key && styles.selectorOptionTextSelected]}>{label}</Text><Text style={styles.selectorCheck}>{value === key ? "✓" : ""}</Text></Pressable>)}</View>)}
             </ScrollView>
@@ -4676,6 +4634,7 @@ function DocumentTypeSelector({
 }
 
 function DocumentsScreen({
+  error,
   documents,
   isSaving,
   onOpenDocument,
@@ -4687,6 +4646,7 @@ function DocumentsScreen({
   fileName,
   isPicking
 }: {
+  error: string | null;
   documents: HouseDocument[];
   isSaving: boolean;
   onOpenDocument: (document: HouseDocument) => void;
@@ -4698,6 +4658,7 @@ function DocumentsScreen({
   fileName: string | null;
   isPicking: boolean;
 }) {
+  const { theme, styles } = useStyles();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "important" | "expiring">("all");
   const [categoryFilter, setCategoryFilter] = useState<HouseDocumentCategory | null>(null);
@@ -4729,24 +4690,62 @@ function DocumentsScreen({
     const matchesSearch = (d.title ?? d.originalFilename).toLowerCase().includes(search.toLowerCase());
     const matchesCategory = categoryFilter === null || d.category === categoryFilter;
     return matchesSearch && matchesCategory && (filter === "all" || (filter === "important" && d.isImportant) || (filter === "expiring" && isExpiring(d)));
-  });
-  const categories: Array<[HouseDocumentCategory, string]> = [["reports", "Rapporter"], ["official", "Officielle oplysninger"], ["improvements", "Forbedringer"], ["manuals_warranties", "Manualer & garantier"]];
+  }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const [allFolders, setAllFolders] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const categories: HouseDocumentCategory[] = ["reports", "manuals_warranties", "official", "improvements",
+    "invoices_receipts", "agreements", "insurance", "other"];
+  const visibleFolders = allFolders ? categories : categories.filter((key, index) => index < 2 || key === categoryFilter);
   const resetForm = () => { setShowForm(false); setTitle(""); setDocumentDate(""); setDocumentType(null); setRelatedParty(""); setAmount(""); setExpiresAt(""); setNote(""); setIsImportant(false); setShowDocumentDatePicker(false); setShowExpiryDatePicker(false); onClearPickedFile(); };
+  const { width: documentWidth, fontScale } = useWindowDimensions();
+  const singleColumn = documentWidth < 350 || fontScale > 1.3;
+  const requestCloseForm = () => {
+    if (isSaving || isPicking) return;
+    confirmDiscardChanges(Boolean(fileName || title.trim() || documentDate || documentType || amount || relatedParty || expiresAt || note.trim() || isImportant), resetForm);
+  };
+  const startAddingDocument = () => {
+    if (!onStartAddDocument()) return;
+    resetForm();
+    setShowForm(true);
+    requestAnimationFrame(() => showDocumentSourcePicker(onPickSource, resetForm));
+  };
   const relatedPartyLabel = documentType === "invoice" || documentType === "receipt" ? "Virksomhed" : documentType === "warranty" ? "Producent eller leverandør" : documentType === "insurance_policy" ? "Forsikringsselskab" : documentType === "service_agreement" ? "Leverandør" : documentType === "purchase_agreement" ? "Relevant part" : null;
   const expiryLabel = documentType === "warranty" ? "Garanti til" : "Udløbsdato";
   const hasExpiry = documentType === "warranty" || documentType === "insurance_policy" || documentType === "service_agreement";
   return (
     <View style={styles.stack}>
-      <View style={styles.screenTitleRow}><SectionHeader title="Dokumenter" /><Pressable accessibilityRole="button" accessibilityLabel="Tilføj dokument" onPress={() => { if (!onStartAddDocument()) return; resetForm(); setShowForm(true); requestAnimationFrame(() => showDocumentSourcePicker(onPickSource, resetForm)); }} style={styles.documentAddButton}><Text style={styles.documentAddButtonText}>+</Text></Pressable></View>
-      <TextInput value={search} onChangeText={setSearch} placeholder="⌕  Søg i dokumenter" placeholderTextColor={theme.subtle} style={styles.documentSearch} />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.documentChips}>
-        {([["all", "Alle"], ["important", "! Vigtige"], ["expiring", "Udløber snart"]] as const).map(([key, label]) => <Pressable key={key} onPress={() => setFilter(key)} style={[styles.documentChip, filter === key && styles.documentChipActive]}><Text style={[styles.documentChipText, filter === key && styles.documentChipTextActive]}>{label}</Text></Pressable>)}
-      </ScrollView>
-      <Text style={styles.documentSectionTitle}>Kategorier</Text>
-      <View style={styles.categoryGrid}>{categories.map(([key, label]) => { const selected = categoryFilter === key; return <Pressable accessibilityRole="button" accessibilityState={{ selected }} key={key} onPress={() => setCategoryFilter(selected ? null : key)} style={[styles.categoryCard, selected ? styles.categoryCardActive : null]}><CategoryIcon category={key} /><Text style={styles.categoryTitle}>{label}</Text><Text style={styles.categoryCount}>{documents.filter((d) => d.category === key).length} filer</Text></Pressable>; })}</View>
-      <Text style={styles.documentSectionTitle}>Seneste dokumenter</Text>
-      {filtered.length ? filtered.map((document) => <Pressable key={document.id} style={styles.documentListRow} onPress={() => setSelectedDocument(document)}><DocumentListIcon mimeType={document.mimeType} /><View style={styles.fileTextGroup}><Text numberOfLines={1} style={styles.taskRowTitle}>{document.title ?? document.originalFilename}</Text><Text style={styles.metaText}>{documentCreatedLabel(document.createdAt)} · {(document.sizeBytes / 1024 / 1024).toFixed(1)} MB</Text><View style={styles.documentMetaRow}><Text style={styles.documentTypeChip}>{document.documentType ? documentTypeLabel(document.documentType) : "Mangler type"}</Text>{isMissing(document) ? <Text style={styles.missingLabel}>MANGLER</Text> : null}</View></View><Text style={styles.documentChevron}>›</Text></Pressable>) : <EmptyState title="Ingen dokumenter matcher" body="Prøv et andet søgeord eller filter." />}
-      <Modal visible={showForm} animationType="slide" onRequestClose={resetForm}>
+      <View style={styles.screenTitleRow}><SectionHeader title="Dokumenter" /><Pressable accessibilityRole="button" accessibilityLabel="Tilføj dokument" onPress={startAddingDocument} style={styles.documentAddButton}><Text style={styles.documentAddButtonText}>+</Text></Pressable></View>
+      <TextInput accessibilityLabel="Søg i dokumenter" value={search} onChangeText={setSearch} placeholder="⌕  Søg i dokumenter" placeholderTextColor={theme.subtle} style={styles.documentSearch} />
+      {documents.length > 0 ? <>
+        <View style={styles.inlineSectionHeader}>
+          <Text accessibilityRole="header" style={styles.documentSectionTitle}>Mapper</Text>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: allFolders }} onPress={() => setAllFolders(!allFolders)} style={styles.textAction}>
+            <Text style={styles.textLink}>{allFolders ? "Vis færre" : "Vis alle"}</Text>
+          </Pressable>
+        </View>
+        <View style={styles.categoryGrid}>{visibleFolders.map((key, index) => {
+          const selected = categoryFilter === key;
+          const count = documents.filter(document => document.category === key).length;
+          return <Pressable accessibilityRole="button" accessibilityState={{ selected }} key={key}
+            onPress={() => setCategoryFilter(selected ? null : key)}
+            style={[styles.categoryCard, index % 2 ? styles.folderBlue : null, singleColumn ? { width: "100%" } : null, selected ? styles.categoryCardActive : null]}>
+            <View style={[styles.folderTab, index % 2 ? styles.folderBlue : null]} />
+            <Text style={styles.categoryTitle}>{documentCategoryLabel(key)}</Text>
+            <Text style={styles.categoryCount}>{count} {count === 1 ? "dokument" : "dokumenter"}{selected ? " · Valgt" : ""}</Text>
+          </Pressable>;
+        })}</View>
+        <View style={styles.inlineSectionHeader}>
+          <Text accessibilityRole="header" style={styles.documentSectionTitle}>Senest tilføjet</Text>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: showFilters }} onPress={() => setShowFilters(!showFilters)} style={styles.textAction}>
+            <Text style={styles.textLink}>{filter === "important" ? "Filtre · Vigtige" : filter === "expiring" ? "Filtre · Udløber snart" : "Filtre"}</Text>
+          </Pressable>
+        </View>
+        {showFilters ? (<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.documentChips}>
+        {([["all", "Alle"], ["important", "! Vigtige"], ["expiring", "Udløber snart"]] as const).map(([key, label]) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: filter === key }} onPress={() => setFilter(key)} style={[styles.documentChip, filter === key && styles.documentChipActive]}><Text style={[styles.documentChipText, filter === key && styles.documentChipTextActive]}>{label}</Text></Pressable>)}
+      </ScrollView>) : null}
+      </> : null}
+      {filtered.length ? filtered.map((document) => <Pressable key={document.id} style={styles.documentListRow} onPress={() => setSelectedDocument(document)}><DocumentListIcon mimeType={document.mimeType} /><View style={styles.fileTextGroup}><Text numberOfLines={fontScale > 1.3 ? undefined : 2} style={styles.taskRowTitle}>{document.title ?? document.originalFilename}</Text><Text style={styles.metaText}>{documentCreatedLabel(document.createdAt)} · {(document.sizeBytes / 1024 / 1024).toFixed(1)} MB</Text><View style={styles.documentMetaRow}><Text style={styles.documentTypeChip}>{document.documentType ? documentTypeLabel(document.documentType) : "Mangler type"}</Text>{isMissing(document) ? <Text style={styles.missingLabel}>MANGLER</Text> : null}</View></View><Text style={styles.documentChevron}>›</Text></Pressable>) : <View style={styles.stack}><EmptyState title={documents.length === 0 ? "Ingen dokumenter endnu" : "Ingen dokumenter matcher"} body={documents.length === 0 ? "Gem boligpapirer, kvitteringer og garantier her." : "Prøv et andet søgeord eller nulstil dine filtre."} />{documents.length === 0 ? <PrimaryButton label="Tilføj dit første dokument" onPress={startAddingDocument} /> : <SecondaryButton label="Nulstil søgning og filtre" onPress={() => { setSearch(""); setFilter("all"); setCategoryFilter(null); }} />}</View>}
+      <Modal visible={showForm} animationType="slide" onRequestClose={requestCloseForm}>
         <SafeAreaView style={styles.modalSurface}>
           <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.keyboardFrame}>
             <NumericKeyboardAccessory />
@@ -4758,19 +4757,20 @@ function DocumentsScreen({
                 keyboardShouldPersistTaps="handled"
                 ref={documentFormScrollRef}
               >
-                <View style={styles.screenTitleRow}><Text style={styles.modalTitle}>Tilføj dokument</Text><Pressable accessibilityRole="button" onPress={resetForm}><Text style={styles.cancelText}>Annuller</Text></Pressable></View>
+                <View style={styles.screenTitleRow}><Text accessibilityRole="header" style={styles.modalTitle}>Tilføj dokument</Text><Pressable accessibilityRole="button" disabled={isSaving || isPicking} style={styles.textAction} onPress={requestCloseForm}><Text style={styles.cancelText}>Annuller</Text></Pressable></View>
+                {error ? <InlineMessage message={error} tone="error" /> : null}
                 {fileName ? <Text style={styles.selectedFile}>Valgt: {fileName}</Text> : null}
-                <Text style={styles.label}>Titel</Text><TextInput accessibilityLabel="Titel" value={title} onChangeText={setTitle} placeholder="F.eks. Købsaftale" placeholderTextColor={theme.subtle} style={styles.input} />
+                <Text style={styles.label}>Titel</Text><TextInput editable={!isSaving} accessibilityLabel="Titel" value={title} onChangeText={setTitle} placeholder="F.eks. Købsaftale" placeholderTextColor={theme.subtle} style={styles.input} />
                 <Text style={styles.label}>Dokumentdato</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="Dokumentdato" onPress={() => setShowDocumentDatePicker(true)} style={styles.dateField}><Text style={documentDate ? styles.dateFieldValue : styles.dateFieldPlaceholder}>{documentDate ? formatDisplayDate(documentDate) : "Vælg dato"}</Text><Text style={styles.dateFieldIcon}>⌄</Text></Pressable>
+                <Pressable disabled={isSaving} accessibilityRole="button" accessibilityLabel="Dokumentdato" onPress={() => setShowDocumentDatePicker(true)} style={styles.dateField}><Text style={documentDate ? styles.dateFieldValue : styles.dateFieldPlaceholder}>{documentDate ? formatDisplayDate(documentDate) : "Vælg dato"}</Text><Text style={styles.dateFieldIcon}>⌄</Text></Pressable>
                 {documentDate ? <Pressable accessibilityRole="button" onPress={() => setDocumentDate("")}><Text style={styles.clearDateText}>Fjern dato</Text></Pressable> : null}
                 <DeadlineDatePicker title="Vælg dokumentdato" visible={showDocumentDatePicker} selectedDate={documentDate} onClose={() => setShowDocumentDatePicker(false)} onClear={() => { setDocumentDate(""); setShowDocumentDatePicker(false); }} onSelect={(value) => { setDocumentDate(value); setShowDocumentDatePicker(false); }} />
-                <Text style={styles.label}>Dokumenttype</Text><DocumentTypeSelector value={documentType} onChange={setDocumentType} />
-                {documentTypeHasAmount(documentType) ? <><Text style={styles.label}>Beløb i DKK</Text><TextInput accessibilityLabel="Beløb i DKK" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" inputAccessoryViewID={Platform.OS === "ios" ? numericKeyboardAccessoryId : undefined} placeholder="0,00" placeholderTextColor={theme.subtle} style={styles.input} /></> : null}
-                {relatedPartyLabel ? <><Text style={styles.label}>{relatedPartyLabel}</Text><TextInput accessibilityLabel={relatedPartyLabel} value={relatedParty} onChangeText={setRelatedParty} style={styles.input} /></> : null}
-                {hasExpiry ? <><Text style={styles.label}>{expiryLabel}</Text><Pressable accessibilityRole="button" accessibilityLabel={expiryLabel} onPress={() => setShowExpiryDatePicker(true)} style={styles.dateField}><Text style={expiresAt ? styles.dateFieldValue : styles.dateFieldPlaceholder}>{expiresAt ? formatDisplayDate(expiresAt) : "Vælg dato"}</Text><Text style={styles.dateFieldIcon}>⌄</Text></Pressable>{expiresAt ? <Pressable accessibilityRole="button" onPress={() => setExpiresAt("")}><Text style={styles.clearDateText}>Fjern dato</Text></Pressable> : null}<DeadlineDatePicker title={expiryLabel} visible={showExpiryDatePicker} selectedDate={expiresAt} onClose={() => setShowExpiryDatePicker(false)} onClear={() => { setExpiresAt(""); setShowExpiryDatePicker(false); }} onSelect={(value) => { setExpiresAt(value); setShowExpiryDatePicker(false); }} /></> : null}
-                <View style={styles.switchRow}><Text style={styles.label}>Markér som vigtigt</Text><Switch accessibilityLabel="Markér som vigtigt" value={isImportant} onValueChange={setIsImportant} trackColor={{ true: theme.primary }} /></View>
-                <Text style={styles.label}>Notat</Text><TextInput value={note} onChangeText={setNote} multiline style={[styles.input, styles.textArea]} />
+                <Text style={styles.label}>Dokumenttype</Text><DocumentTypeSelector disabled={isSaving} value={documentType} onChange={setDocumentType} />
+                {documentTypeHasAmount(documentType) ? <><Text style={styles.label}>Beløb i DKK</Text><TextInput editable={!isSaving} accessibilityLabel="Beløb i DKK" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" inputAccessoryViewID={Platform.OS === "ios" ? numericKeyboardAccessoryId : undefined} placeholder="0,00" placeholderTextColor={theme.subtle} style={styles.input} /></> : null}
+                {relatedPartyLabel ? <><Text style={styles.label}>{relatedPartyLabel}</Text><TextInput editable={!isSaving} accessibilityLabel={relatedPartyLabel} value={relatedParty} onChangeText={setRelatedParty} style={styles.input} /></> : null}
+                {hasExpiry ? <><Text style={styles.label}>{expiryLabel}</Text><Pressable disabled={isSaving} accessibilityRole="button" accessibilityLabel={expiryLabel} onPress={() => setShowExpiryDatePicker(true)} style={styles.dateField}><Text style={expiresAt ? styles.dateFieldValue : styles.dateFieldPlaceholder}>{expiresAt ? formatDisplayDate(expiresAt) : "Vælg dato"}</Text><Text style={styles.dateFieldIcon}>⌄</Text></Pressable>{expiresAt ? <Pressable accessibilityRole="button" onPress={() => setExpiresAt("")}><Text style={styles.clearDateText}>Fjern dato</Text></Pressable> : null}<DeadlineDatePicker title={expiryLabel} visible={showExpiryDatePicker} selectedDate={expiresAt} onClose={() => setShowExpiryDatePicker(false)} onClear={() => { setExpiresAt(""); setShowExpiryDatePicker(false); }} onSelect={(value) => { setExpiresAt(value); setShowExpiryDatePicker(false); }} /></> : null}
+                <View style={styles.switchRow}><Text style={styles.label}>Markér som vigtigt</Text><Switch disabled={isSaving} accessibilityLabel="Markér som vigtigt" value={isImportant} onValueChange={setIsImportant} trackColor={{ true: theme.primary }} /></View>
+                <Text style={styles.label}>Notat</Text><TextInput editable={!isSaving} accessibilityLabel="Notat til dokument" value={note} onChangeText={setNote} multiline style={[styles.input, styles.textArea]} />
                 <PrimaryButton
                   label="Gem"
                   disabled={!fileName || !title.trim() || !documentType || isSaving}
@@ -4800,6 +4800,7 @@ function DocumentsScreen({
       <Modal visible={Boolean(selectedDocument)} animationType="slide" onRequestClose={() => setSelectedDocument(null)}>
         <SafeAreaView style={styles.modalSurface}>
           <ScrollView contentContainerStyle={styles.documentDetailContent}>
+            {error ? <InlineMessage message={error} tone="error" /> : null}
             {selectedDocument ? <>
               <View style={styles.documentDetailHeader}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Luk dokumentdetalje" onPress={() => setSelectedDocument(null)} style={styles.documentDetailBack}><Text style={styles.documentDetailBackText}>‹</Text></Pressable>
@@ -4846,16 +4847,32 @@ function DocumentsScreen({
 }
 
 function GuideLibraryScreen({ guides, selectedGuide, apiBaseUrl, accessToken, onOpen, onBack, onExit }: { guides: GuideResponse[]; selectedGuide: GuideResponse | null; apiBaseUrl: string; accessToken: string | null; onOpen: (guide: GuideResponse) => void; onBack: () => void; onExit: () => void }) {
+  const { styles } = useStyles();
+  const [visibleCount, setVisibleCount] = useState(8);
   if (selectedGuide) {
     const cover = selectedGuide.version.assets.find((asset) => asset.placement === "cover");
-    const stepAssets = selectedGuide.version.assets.filter((asset) => asset.placement === "step");
-    const stepAssetBySectionId = new Map(selectedGuide.version.sections.filter((section) => section.sectionType === "step").map((section, index) => [section.id, stepAssets[index]]));
-    return <View style={styles.stack}><View style={styles.screenTitleRow}><SectionHeader title={selectedGuide.version.title} {...(selectedGuide.version.summary ? { subtitle: selectedGuide.version.summary } : {})} /><SecondaryButton label="Tilbage" onPress={onBack} /></View>{cover ? <Image accessibilityLabel={cover.altText ?? cover.assetKey} source={{ uri: `${apiBaseUrl}${cover.contentPath}`, headers: accessToken ? { authorization: `Bearer ${accessToken}` } : undefined }} resizeMode="cover" style={styles.guideHeroImage} /> : null}<Card><Text style={styles.cardTitle}>Vejledning</Text>{selectedGuide.version.sections.map((section) => { const stepAsset = stepAssetBySectionId.get(section.id); const blocks = presentGuideSection(section); if (blocks.length === 0) return null; return <View key={section.id} style={styles.guideSectionCard}><Text style={styles.sectionEyebrow}>{guideSectionLabel(section.sectionType, section.sectionKey)}</Text><Text style={styles.sectionTitle}>{guideSectionTitle({ ...section, title: section.title })}</Text>{blocks.map((block, index) => <Text key={index} style={styles.bodyText}>{block.kind === "bullet" ? `• ${block.text}` : block.kind === "label" ? `${block.label}: ${block.text}` : block.text}</Text>)}{stepAsset ? <Image accessibilityLabel={stepAsset.altText ?? stepAsset.assetKey} source={{ uri: `${apiBaseUrl}${stepAsset.contentPath}`, headers: accessToken ? { authorization: `Bearer ${accessToken}` } : undefined }} resizeMode="cover" style={styles.guideInlineImage} /> : null}</View>; })}</Card></View>;
+    const sectionImages = guideSectionImages(selectedGuide.version.sections, selectedGuide.version.assets);
+    return <View style={styles.stack}><SecondaryButton label="‹ Tilbage" onPress={onBack} />
+      <View style={styles.guideCover}>
+        <Text style={styles.portraitLabel}>VEJLEDNING</Text>
+        <Text accessibilityRole="header" style={styles.portraitTitle}>{selectedGuide.version.title}</Text>
+        {selectedGuide.version.summary ? <Text style={styles.portraitDetail}>{selectedGuide.version.summary}</Text> : null}
+      </View>{selectedGuide.version.publicationStatus === "draft" ? <Card><Text accessibilityRole="header" style={styles.cardTitle}>Kladde til gennemgang</Text><Text style={styles.bodyText}>Denne version afventer godkendelse. Brug den til at gennemgå tekst, billeder og kontrolpunkter.</Text></Card> : null}{cover ? <GuideIllustration asset={cover} apiBaseUrl={apiBaseUrl} accessToken={accessToken} previewDrafts={selectedGuide.version.publicationStatus === "draft"} showAnnotations={selectedGuide.key !== "tjek_fuger_vaadrum"} /> : null}<Card><Text accessibilityRole="header" style={styles.cardTitle}>Vejledning</Text>{selectedGuide.version.sections.map((section) => { const sectionAssets = sectionImages.get(section.id) ?? []; const blocks = presentGuideSection(section); if (blocks.length === 0) return null; return <View key={section.id} style={styles.guideSectionCard}><Text style={styles.sectionEyebrow}>{guideSectionLabel(section.sectionType, section.sectionKey)}</Text><Text accessibilityRole="header" style={styles.sectionTitle}>{guideSectionTitle({ ...section, title: section.title })}</Text>{blocks.map((block, index) => <Text key={index} style={styles.bodyText}>{block.kind === "bullet" ? `• ${block.text}` : block.kind === "label" ? `${block.label}: ${block.text}` : block.text}</Text>)}{sectionAssets.map(asset => <GuideIllustration key={asset.id} asset={asset} apiBaseUrl={apiBaseUrl} accessToken={accessToken} previewDrafts={selectedGuide.version.publicationStatus === "draft"} showAnnotations={selectedGuide.key !== "tjek_fuger_vaadrum"} />)}</View>; })}</Card></View>;
   }
-  return <View style={styles.stack}><View style={styles.screenTitleRow}><SectionHeader title="Vejledninger" subtitle="Praktiske trin til vedligeholdelse af dit hus." /><SecondaryButton label="Tilbage" onPress={onExit} /></View>{guides.length === 0 ? <EmptyState title="Ingen vejledninger endnu" body="Der er ingen publicerede vejledninger tilgængelige." /> : guides.map((guide) => <Pressable key={guide.id} onPress={() => onOpen(guide)}><Card><Text style={styles.cardTitle}>{guide.version.title}</Text><Text style={styles.bodyText}>{guide.version.summary}</Text><View style={styles.pillRow}><Pill>{guide.tags[0]?.label ?? "Vedligeholdelse"}</Pill><Text style={styles.metaText}>v{guide.version.versionNumber}</Text></View></Card></Pressable>)}</View>;
+  return <View style={styles.stack}><View style={styles.screenTitleRow}><SecondaryButton label="Tilbage" onPress={onExit} /><SectionHeader title="Vejledninger" subtitle="Praktiske trin til vedligeholdelse af dit hus." /></View>{guides.length === 0 ? <EmptyState title="Ingen vejledninger endnu" body="Der er ingen publicerede vejledninger tilgængelige." /> : guides.slice(0, visibleCount).map((guide) => {
+    const cover = guide.version.assets.find(asset => asset.placement === "cover");
+    return <Pressable accessibilityRole="button" key={guide.id} onPress={() => onOpen(guide)}><Card>
+      {cover ? <Image accessible={false} resizeMode="cover" style={styles.guideHeroImage}
+        source={{ uri: apiBaseUrl + cover.contentPath, headers: {
+          ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+          ...(guide.version.publicationStatus === "draft" ? { "x-matriva-guide-preview": "true" } : {})
+        } }} /> : null}<Text accessibilityRole="header" style={styles.cardTitle}>{guide.version.title}</Text><Text style={styles.bodyText}>{guide.version.summary}</Text><View style={styles.pillRow}><Pill>{guide.tags[0]?.label ?? "Vedligeholdelse"}</Pill><Text style={styles.metaText}>v{guide.version.versionNumber}{guide.version.publicationStatus === "draft" ? " · Kladde" : ""}</Text></View></Card></Pressable>; })}
+    {visibleCount < guides.length ? <SecondaryButton label="Vis flere vejledninger" onPress={() => setVisibleCount(count => count + 8)} /> : null}
+  </View>;
 }
 
 function MoreScreen({
+  profileName,
   isLoggingOut,
   onOpenProfile,
   onOpenSettings,
@@ -4868,6 +4885,7 @@ function MoreScreen({
   sharingEnabled,
   onLogout
 }: {
+  profileName: string | null;
   isLoggingOut: boolean;
   onOpenProfile: () => void;
   onOpenSettings: () => void;
@@ -4880,66 +4898,69 @@ function MoreScreen({
   sharingEnabled: boolean;
   onLogout: () => void;
 }) {
-  const rows = ["Profil", "Vejledninger", "Abonnement", "Indstillinger", "Deling & adgang", "Hjælp", "Om Matriva"];
+  const { styles, theme } = useStyles();
+  const canShare = sharingEnabled || hasPendingHouseInvitations;
+  const openHelp = () => {
+    void Linking.openURL("mailto:hej@matriva.dk").catch(() =>
+      Alert.alert("Kontakt Matriva", "Skriv til hej@matriva.dk.")
+    );
+  };
+  const sections = [
+    [
+      { label: "Profil", icon: "account-outline", open: onOpenProfile },
+      { label: "Deling & adgang", icon: "account-multiple-outline", open: canShare ? onOpenSharing : undefined },
+      { label: "Abonnement", icon: "card-account-details-outline", open: onOpenSubscription }
+    ],
+    [
+      { label: "Vejledninger", icon: "book-open-page-variant-outline", open: onOpenGuides },
+      { label: "Indstillinger", icon: "tune-variant", open: onOpenSettings },
+      { label: "Hjælp", icon: "email-outline", open: openHelp },
+      { label: "Om Matriva", icon: "information-outline", open: onOpenAbout }
+    ]
+  ] as const;
 
   return (
-    <View style={styles.stack}>
-      <SectionHeader title="Mere" />
-      <Card>
-          {rows.map((row, index) => {
-          const isProfile = row === "Profil";
-          const isSubscription = row === "Abonnement";
-          const isGuides = row === "Vejledninger";
-          const isSettings = row === "Indstillinger";
-          const isSharing = row === "Deling & adgang";
-          const isAbout = row === "Om Matriva";
-          const canOpenSharing = sharingEnabled || hasPendingHouseInvitations;
-          const isEnabled = isProfile || isGuides || isSubscription || isSettings || isAbout || (isSharing && canOpenSharing);
-
-          return (
-            <Pressable
-              accessibilityRole="button"
-              disabled={!isEnabled}
-              key={row}
-              onPress={isProfile ? onOpenProfile : isGuides ? onOpenGuides : isSubscription ? onOpenSubscription : isSettings ? onOpenSettings : isAbout ? onOpenAbout : isSharing ? onOpenSharing : undefined}
-              style={({ pressed }) => [
-                styles.menuRow,
-                index === rows.length - 1 ? styles.menuRowLast : null,
-                pressed && isEnabled ? styles.secondaryButtonPressed : null
-              ]}
-            >
-              <View style={styles.menuRowContent}><Text style={styles.menuText}>{row}</Text>{isSharing && attentionCount > 0 ? <View style={styles.attentionBadge}><Text style={styles.attentionBadgeText}>{attentionCount > 99 ? "99+" : attentionCount}</Text></View> : null}</View>
-              <Text style={styles.menuMeta}>{isSharing && !canOpenSharing ? "Ikke inkluderet" : isEnabled ? "Åbn" : "Kommer senere"}</Text>
-            </Pressable>
-          );
-        })}
-      </Card>
-      <Card>
-        <Pressable
-          accessibilityRole="button"
-          disabled={isLoggingOut}
-          onPress={onLogout}
-          style={({ pressed }) => [
-            styles.menuRow,
-            styles.menuRowLast,
-            pressed && !isLoggingOut ? styles.secondaryButtonPressed : null,
-            isLoggingOut ? styles.disabled : null
-          ]}
-        >
-          <Text style={styles.menuText}>{isLoggingOut ? "Logger ud..." : "Log ud"}</Text>
-          <Text style={styles.menuMeta}>Afslut session</Text>
-        </Pressable>
-      </Card>
+    <View>
+      <Text accessibilityRole="header" style={styles.moreTitle}>Mere</Text>
+      {sections.map((rows, groupIndex) => (
+        <View key={rows[0].label} style={groupIndex > 0 ? styles.moreGroupGap : undefined}>
+          {rows.map(row => {
+            const detail = row.label === "Profil" ? profileName : !row.open ? "Ikke inkluderet" : null;
+            return (
+              <Pressable key={row.label} accessibilityRole="button"
+                accessibilityState={{ disabled: !row.open }} disabled={!row.open} onPress={row.open}
+                style={({ pressed }) => [styles.moreRow, pressed && styles.secondaryButtonPressed]}>
+                <MaterialCommunityIcons accessibilityElementsHidden importantForAccessibility="no"
+                  name={row.icon} size={22} color={theme.accent} />
+                <View style={styles.moreRowCopy}>
+                  <Text style={styles.moreLabel}>{row.label}</Text>
+                  {detail ? <Text style={styles.moreDetail}>{detail}</Text> : null}
+                </View>
+                {row.label === "Deling & adgang" && attentionCount > 0 ?
+                  <View style={styles.attentionBadge}><Text style={styles.attentionBadgeText}>{attentionCount > 99 ? "99+" : attentionCount}</Text></View> : null}
+                {row.open ? <MaterialCommunityIcons accessibilityElementsHidden importantForAccessibility="no"
+                  name="chevron-right" size={22} color={theme.muted} /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
+      <Pressable accessibilityRole="button" disabled={isLoggingOut}
+        accessibilityState={{ disabled: isLoggingOut, busy: isLoggingOut }}
+        onPress={onLogout} style={({ pressed }) => [styles.moreLogout, pressed && styles.secondaryButtonPressed]}>
+        <Text style={styles.moreLogoutLabel}>{isLoggingOut ? "Logger ud…" : "Log ud"}</Text>
+      </Pressable>
     </View>
   );
 }
 
 function AboutMatrivaScreen({ onBack }: { onBack: () => void }) {
+  const { styles } = useStyles();
   return (
     <View style={styles.stack}>
       <View style={styles.screenTitleRow}>
-        <SectionHeader title="Om Matriva" subtitle="Appens runtime-oplysninger." />
-        <SecondaryButton label="Tilbage" onPress={onBack} />
+        <SecondaryButton label="‹ Tilbage" onPress={onBack} />
+        <SectionHeader title="Om Matriva" subtitle="Version og oplysninger om appen." />
       </View>
       <Card>
         <InfoRow
@@ -4969,6 +4990,7 @@ function SharingScreen({
   pendingHouseInvitations,
   onAcceptInvitation
 }: { house: SavedHouse | null; apiClient: ReturnType<typeof createMatrivaApiClient>; onBack: () => void; ownerPendingClaims: AppBootstrapResponse["ownerPendingHouseClaims"]; onResolveOwnerClaim: (claimId: string, decision: "approve" | "reject") => void; pendingHouseInvitations: AppBootstrapResponse["pendingHouseInvitations"]; onAcceptInvitation: (invitationId: string) => void }) {
+  const { styles } = useStyles();
   const [members, setMembers] = useState<HouseMembership[]>([]);
   const [invitations, setInvitations] = useState<HouseInvitation[]>([]);
   const [canManage, setCanManage] = useState(false);
@@ -5016,13 +5038,13 @@ function SharingScreen({
     );
   }
   return <View style={styles.stack}>
-    <SectionHeader title="Deling & adgang" />
-    <SecondaryButton label="Tilbage" onPress={onBack} />
+    <SecondaryButton label="‹ Tilbage" onPress={onBack} />
+    <SectionHeader title="Deling & adgang" {...(house ? { subtitle: house.addressLabel } : {})} />
     {ownerPendingClaims.length > 0 ? <OwnerClaimInbox claims={ownerPendingClaims} onResolve={onResolveOwnerClaim} /> : null}
-    {pendingHouseInvitations.length > 0 ? <Card><Text style={styles.cardTitle}>Dine invitationer</Text><Text style={styles.compactBodyText}>Du kan få adgang til flere huse uden at oprette en ny bolig.</Text>{pendingHouseInvitations.map((invitation) => <View key={invitation.id} style={styles.invitationCard}><View style={styles.invitationText}><Text style={styles.menuText}>{invitation.addressLabel}</Text><Text style={styles.menuMeta}>Inviteret af {invitation.inviterName}</Text></View><PrimaryButton compact label="Accepter" onPress={() => onAcceptInvitation(invitation.id)} /></View>)}</Card> : null}
-    <Card><Text style={styles.cardTitle}>Aktive medlemmer</Text>{members.map((member) => <View key={member.id} style={styles.menuRow}><View style={styles.invitationText}><Text style={styles.menuText}>{member.displayName ?? "Medlem"}</Text><Text style={styles.menuMeta}>{member.role === "owner" ? "Ejer" : "Medlem"}</Text></View>{canManage && member.role !== "owner" ? <SecondaryButton compact label="Fjern" disabled={busy} onPress={() => removeMember(member)} /> : null}</View>)}</Card>
-    {canManage && invitations.length > 0 ? <Card><Text style={styles.cardTitle}>Afventende invitationer</Text>{invitations.map((invitation) => <View key={invitation.id} style={styles.invitationRow}><View style={styles.invitationText}><Text style={styles.menuText}>{invitation.email}</Text><Text style={styles.menuMeta}>Udløber {new Date(invitation.expiresAt).toLocaleDateString("da-DK")}</Text></View><SecondaryButton compact label="Tilbagekald" disabled={busy} onPress={() => void revoke(invitation.id)} /></View>)}</Card> : null}
-    {canManage ? <Card><Text style={styles.cardTitle}>Invitér via e-mail</Text><NativeTextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="navn@eksempel.dk" autoCapitalize="none" keyboardType="email-address" /><PrimaryButton label={busy ? "Opretter..." : "Send invitation"} onPress={() => void invite()} disabled={busy || !email.trim()} />{message ? <Text style={styles.bodyText}>{message}</Text> : null}</Card> : <Card><Text style={styles.bodyText}>Kun ejere kan administrere adgang.</Text></Card>}
+    {pendingHouseInvitations.length > 0 ? <Card><Text accessibilityRole="header" style={styles.cardTitle}>Dine invitationer</Text><Text style={styles.compactBodyText}>Du kan få adgang til flere huse uden at oprette en ny bolig.</Text>{pendingHouseInvitations.map((invitation) => <View key={invitation.id} style={styles.invitationCard}><View style={styles.invitationText}><Text style={styles.menuText}>{invitation.addressLabel}</Text><Text style={styles.menuMeta}>Inviteret af {invitation.inviterName}</Text></View><PrimaryButton compact label="Accepter" onPress={() => onAcceptInvitation(invitation.id)} /></View>)}</Card> : null}
+    <Card><Text accessibilityRole="header" style={styles.cardTitle}>Aktive medlemmer</Text>{members.map((member) => <View key={member.id} style={styles.menuRow}><View style={styles.invitationText}><Text style={styles.menuText}>{member.displayName ?? "Medlem"}</Text><Text style={styles.menuMeta}>{member.role === "owner" ? "Ejer" : "Medlem"}</Text></View>{canManage && member.role !== "owner" ? <SecondaryButton compact label="Fjern" disabled={busy} onPress={() => removeMember(member)} /> : null}</View>)}</Card>
+    {canManage && invitations.length > 0 ? <Card><Text accessibilityRole="header" style={styles.cardTitle}>Afventende invitationer</Text>{invitations.map((invitation) => <View key={invitation.id} style={styles.invitationRow}><View style={styles.invitationText}><Text style={styles.menuText}>{invitation.email}</Text><Text style={styles.menuMeta}>Udløber {new Date(invitation.expiresAt).toLocaleDateString("da-DK")}</Text></View><SecondaryButton compact label="Tilbagekald" disabled={busy} onPress={() => void revoke(invitation.id)} /></View>)}</Card> : null}
+    {canManage ? <Card><Text accessibilityRole="header" style={styles.cardTitle}>Invitér via e-mail</Text><NativeTextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="navn@eksempel.dk" autoCapitalize="none" keyboardType="email-address" /><PrimaryButton label={busy ? "Opretter..." : "Send invitation"} onPress={() => void invite()} disabled={busy || !email.trim()} />{message ? <Text style={styles.bodyText}>{message}</Text> : null}</Card> : <Card><Text style={styles.bodyText}>Kun ejere kan administrere adgang.</Text></Card>}
   </View>;
 }
 
@@ -5057,6 +5079,7 @@ function SettingsScreen({
   onEnablePush: (category: NotificationCategory) => void;
   onOpenSystemSettings: () => void;
 }) {
+  const { theme, styles } = useStyles();
   const categoryLabels: Record<NotificationCategory, string> = {
     maintenance: "Vedligeholdelse",
     documents: "Dokumenter",
@@ -5066,13 +5089,13 @@ function SettingsScreen({
   return (
     <View style={styles.stack}>
       <View style={styles.screenTitleRow}>
+        <SecondaryButton label="‹ Tilbage" onPress={onBack} />
         <SectionHeader title="Indstillinger" />
-        <SecondaryButton label="Tilbage" onPress={onBack} />
       </View>
       <Card>
-        <Text style={styles.cardTitle}>Standardbolig</Text>
+        <Text accessibilityRole="header" style={styles.cardTitle}>Standardbolig</Text>
         <Text style={styles.compactBodyText}>Vælg hvilken bolig der åbnes automatisk efter login.</Text>
-        {houses.length > 1 ? houses.map((house) => <View key={house.id} style={styles.menuRow}><View style={styles.settingsRow}><View style={styles.settingsTextGroup}><Text style={styles.menuText}>{house.addressLabel}</Text></View><Switch disabled={isSaving} onValueChange={(enabled) => onDefaultHouseChange(enabled ? house.id : null)} trackColor={{ false: theme.border, true: theme.primarySoft }} thumbColor={defaultHouseId === house.id ? theme.primary : theme.muted} value={defaultHouseId === house.id} /></View></View>) : <Text style={styles.compactBodyText}>Du har kun én aktiv bolig, som vælges automatisk.</Text>}
+        {houses.length > 1 ? houses.map((house) => <View key={house.id} style={styles.menuRow}><View style={styles.settingsRow}><View style={styles.settingsTextGroup}><Text style={styles.menuText}>{house.addressLabel}</Text></View><Switch accessibilityLabel={`Brug ${house.addressLabel} som standardbolig`} disabled={isSaving} onValueChange={(enabled) => onDefaultHouseChange(enabled ? house.id : null)} trackColor={{ false: theme.border, true: theme.primarySoft }} thumbColor={defaultHouseId === house.id ? theme.primary : theme.muted} value={defaultHouseId === house.id} /></View></View>) : <Text style={styles.compactBodyText}>Du har kun én aktiv bolig, som vælges automatisk.</Text>}
         {defaultHouseId ? <SecondaryButton compact label="Nulstil standardbolig" onPress={() => onDefaultHouseChange(null)} disabled={isSaving} /> : null}
       </Card>
       <Card>
@@ -5084,6 +5107,7 @@ function SettingsScreen({
             </Text>
           </View>
           <Switch
+            accessibilityLabel="Spørg efter note ved fuldførelse"
             disabled={isSaving}
             onValueChange={onChange}
             trackColor={{ false: theme.border, true: theme.primarySoft }}
@@ -5093,18 +5117,18 @@ function SettingsScreen({
         </View>
       </Card>
       <Card>
-        <Text style={styles.cardTitle}>Notifikationer</Text>
+        <Text accessibilityRole="header" style={styles.cardTitle}>Notifikationer</Text>
         <Text style={styles.compactBodyText}>Vælg hvilke beskeder du vil se i Matriva og modtage på telefonen.</Text>
         {notificationPreferences?.preferences.map((preference) => (
           <View key={preference.category} style={styles.notificationPreferenceGroup}>
             <Text style={styles.menuText}>{categoryLabels[preference.category]}</Text>
-            <View style={styles.settingsRow}><Text style={styles.compactBodyText}>In-app</Text><Switch value={preference.inAppEnabled} onValueChange={(value) => onNotificationPreferenceChange(preference.category, "inAppEnabled", value)} trackColor={{ false: theme.border, true: theme.primarySoft }} thumbColor={preference.inAppEnabled ? theme.primary : theme.muted} /></View>
-            <View style={styles.settingsRow}><Text style={styles.compactBodyText}>Push</Text><Switch value={preference.pushEnabled} onValueChange={(value) => value ? onEnablePush(preference.category) : onNotificationPreferenceChange(preference.category, "pushEnabled", false)} trackColor={{ false: theme.border, true: theme.primarySoft }} thumbColor={preference.pushEnabled ? theme.primary : theme.muted} /></View>
+            <View style={styles.settingsRow}><Text style={styles.compactBodyText}>In-app</Text><Switch accessibilityLabel={`${categoryLabels[preference.category]}: beskeder i appen`} value={preference.inAppEnabled} onValueChange={(value) => onNotificationPreferenceChange(preference.category, "inAppEnabled", value)} trackColor={{ false: theme.border, true: theme.primarySoft }} thumbColor={preference.inAppEnabled ? theme.primary : theme.muted} /></View>
+            <View style={styles.settingsRow}><Text style={styles.compactBodyText}>Push</Text><Switch accessibilityLabel={`${categoryLabels[preference.category]}: push på telefonen`} value={preference.pushEnabled} onValueChange={(value) => value ? onEnablePush(preference.category) : onNotificationPreferenceChange(preference.category, "pushEnabled", false)} trackColor={{ false: theme.border, true: theme.primarySoft }} thumbColor={preference.pushEnabled ? theme.primary : theme.muted} /></View>
           </View>
         ))}
         <Text style={styles.menuText}>Påmindelser om vedligeholdelse</Text>
         {notificationPreferences?.maintenanceReminderOffsets.map((reminder) => (
-          <View key={reminder.days} style={styles.settingsRow}><Text style={styles.compactBodyText}>{reminder.days === 7 ? "7 dage før" : "På dagen"}</Text><Switch value={reminder.enabled} onValueChange={(value) => onReminderChange(reminder.days as 0 | 7, value)} trackColor={{ false: theme.border, true: theme.primarySoft }} thumbColor={reminder.enabled ? theme.primary : theme.muted} /></View>
+          <View key={reminder.days} style={styles.settingsRow}><Text style={styles.compactBodyText}>{reminder.days === 7 ? "7 dage før" : "På dagen"}</Text><Switch accessibilityLabel={`Vedligeholdelsespåmindelse ${reminder.days === 7 ? "7 dage før" : "på dagen"}`} value={reminder.enabled} onValueChange={(value) => onReminderChange(reminder.days as 0 | 7, value)} trackColor={{ false: theme.border, true: theme.primarySoft }} thumbColor={reminder.enabled ? theme.primary : theme.muted} /></View>
         ))}
         {!pushPermissionGranted && !pushPermissionDenied ? <SecondaryButton compact label="Aktivér push på denne telefon" onPress={() => onEnablePush("maintenance")} /> : null}
         {pushPermissionDenied ? <><Text style={styles.warningText}>Push-notifikationer er slået fra på denne telefon.</Text><SecondaryButton compact label="Åbn telefonens indstillinger" onPress={onOpenSystemSettings} /></> : null}
@@ -5124,6 +5148,7 @@ function NotificationCenterModal({ visible, notifications, loading, onClose, onO
   swipeHintSeen: boolean | null;
   onDismissSwipeHint: () => void;
 }) {
+  const { theme, styles } = useStyles();
   const [openRowId, setOpenRowId] = useState<string | null>(null);
   const suppressNextOpenRef = useRef<{ id: string; expiresAt: number } | null>(null);
 
@@ -5190,7 +5215,7 @@ function NotificationCenterModal({ visible, notifications, loading, onClose, onO
 
   return <Modal animationType="slide" visible={visible} onRequestClose={onClose}>
     <SafeAreaView style={styles.screen}>
-      <View style={styles.notificationCenterHeader}><Text style={styles.sectionTitle}>Notifikationer</Text><Pressable accessibilityRole="button" onPress={onClose}><Text style={styles.cancelText}>Luk</Text></Pressable></View>
+      <View style={styles.notificationCenterHeader}><Text accessibilityRole="header" style={styles.sectionTitle}>Notifikationer</Text><Pressable accessibilityRole="button" style={styles.textAction} onPress={onClose}><Text style={styles.cancelText}>Luk</Text></Pressable></View>
       <ScrollView contentContainerStyle={styles.content}>
         {swipeHintSeen === false ? <Pressable accessibilityRole="button" onPress={onDismissSwipeHint} style={styles.notificationSwipeHint}>
           <Text style={styles.notificationSwipeHintIcon}>←</Text>
@@ -5198,19 +5223,24 @@ function NotificationCenterModal({ visible, notifications, loading, onClose, onO
           <Text style={styles.notificationSwipeHintClose}>×</Text>
         </Pressable> : null}
         {notifications.some((item) => item.readAt === null) ? <SecondaryButton compact label="Markér alle som læst" onPress={onReadAll} /> : null}
-        {loading ? <ActivityIndicator color={theme.primary} /> : notifications.length === 0 ? <Card><Text style={styles.compactBodyText}>Du har ingen notifikationer endnu.</Text></Card> : notifications.map((item) => <NotificationSwipeableRow
-          key={item.id}
+        {loading ? <ActivityIndicator color={theme.primary} /> : notifications.length === 0 ? <Card><Text style={styles.compactBodyText}>Du har ingen notifikationer endnu.</Text></Card> : notifications.map((item, index) => {
+          const day = new Date(item.createdAt);
+          const previous = notifications[index - 1];
+          const startsDay = !previous || new Date(previous.createdAt).toDateString() !== day.toDateString();
+          return <View key={item.id}>
+            {startsDay ? <Text accessibilityRole="header" style={styles.sectionEyebrow}>{day.toLocaleDateString("da-DK", { day: "numeric", month: "long", year: "numeric" })}</Text> : null}
+            <NotificationSwipeableRow
           onOpened={(rowId) => { setOpenRowId(rowId); onDismissSwipeHint(); }}
           onDelete={() => deleteImmediately(item)}
           openRowId={openRowId}
           rowId={`notification:${item.id}`}
         >
-          <Pressable accessibilityRole="button" onLongPress={() => confirmDelete(item)} delayLongPress={600} onPress={() => openNotification(item)} style={[styles.notificationCard, item.readAt === null ? styles.notificationCardUnread : null]}>
-            <View style={styles.notificationTitleRow}><Text style={styles.menuText}>{item.title}</Text>{item.readAt === null ? <View style={styles.unreadDot} /> : null}</View>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${item.readAt === null ? "Ulæst. " : ""}${item.title}. ${item.body}`} accessibilityHint="Åbner beskeden. Brug handlingen Slet for at fjerne den." accessibilityActions={[{ name: "activate", label: "Åbn" }, { name: "delete", label: "Slet" }]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "delete") confirmDelete(item); else if (event.nativeEvent.actionName === "activate") openNotification(item); }} onLongPress={() => confirmDelete(item)} delayLongPress={600} onPress={() => openNotification(item)} style={[styles.notificationCard, item.readAt === null ? styles.notificationCardUnread : null]}>
+            <View style={styles.notificationTitleRow}><Text style={[styles.menuText, item.readAt ? { fontWeight: "400" } : null]}>{item.title}</Text>{item.readAt === null ? <View style={styles.unreadDot} /> : null}</View>
             <Text style={styles.compactBodyText}>{item.body}</Text>
             <Text style={styles.menuMeta}>{new Date(item.createdAt).toLocaleString("da-DK")}</Text>
           </Pressable>
-          </NotificationSwipeableRow>)}
+          </NotificationSwipeableRow></View>; })}
       </ScrollView>
     </SafeAreaView>
   </Modal>;
@@ -5237,11 +5267,12 @@ function ProfileScreen({
   onLastNameChange: (value: string) => void;
   onSaveProfile: () => void;
 }) {
+  const { styles } = useStyles();
   return (
     <View style={styles.stack}>
       <View style={styles.screenTitleRow}>
+        <SecondaryButton label="‹ Tilbage" onPress={onBack} />
         <SectionHeader title="Profil" />
-        <SecondaryButton label="Tilbage" onPress={onBack} />
       </View>
       <Card>
         <InfoRow label="Navn" value={profile?.displayName ?? "Ikke sat"} />
@@ -5278,6 +5309,8 @@ function ProfileScreen({
 }
 
 export default function App() {
+  const navigationGuard = useRef<NavigationGuard>({ dirty: false, busy: false });
+  const { theme, styles, isDark } = useStyles();
   const accessTokenRef = useRef<string | null>(null);
   const refreshTokenRef = useRef<string | null>(null);
   const consumedMagicLinkTokensRef = useRef<Set<string>>(new Set());
@@ -5326,7 +5359,7 @@ export default function App() {
   const [moreView, setMoreView] = useState<MoreView>("menu");
   const [guides, setGuides] = useState<GuideResponse[]>([]);
   const [selectedGuide, setSelectedGuide] = useState<GuideResponse | null>(null);
-  const [guideReturnLocation, setGuideReturnLocation] = useState<GuideReturnLocation>("more");
+  const [maintenanceGuide, setMaintenanceGuide] = useState<GuideResponse | null>(null);
   const [houseView, setHouseView] = useState<HouseView>("overview");
   const [houseBackView, setHouseBackView] = useState<HouseView>("overview");
   const [loadingAction, setLoadingAction] = useState<LoadingAction | null>("app");
@@ -5468,18 +5501,13 @@ export default function App() {
     ) ?? null;
 
   function openGuide(guide: GuideResponse, returnLocation: GuideReturnLocation) {
-    setGuideReturnLocation(returnLocation);
-    setSelectedGuide(guide);
+    if (returnLocation === "maintenance") setMaintenanceGuide(guide);
+    else setSelectedGuide(guide);
     void apiClient.recordGuideOpen(guide.id, { versionId: guide.version.id }).catch(() => undefined);
   }
 
   function closeGuide() {
     setSelectedGuide(null);
-    if (guideReturnLocation === "maintenance") {
-      setActiveTab("maintenance");
-      setMoreView("menu");
-      return;
-    }
     setMoreView("guides");
   }
 
@@ -5509,8 +5537,6 @@ export default function App() {
     }
 
     openGuide(guide, "maintenance");
-    setActiveTab("more");
-    setMoreView("guides");
   }
 
   function openGuideForCatalogItem(item: MaintenanceCatalogItem) {
@@ -5529,8 +5555,6 @@ export default function App() {
     }
 
     openGuide(guide, "maintenance");
-    setActiveTab("more");
-    setMoreView("guides");
   }
 
   async function saveCatalogEnrichment(input: {
@@ -5590,7 +5614,7 @@ export default function App() {
     setMoreView("menu");
     setGuides([]);
     setSelectedGuide(null);
-    setGuideReturnLocation("more");
+    setMaintenanceGuide(null);
     setHouseView("overview");
     setHouseBackView("overview");
     setHouses([]);
@@ -6961,6 +6985,10 @@ export default function App() {
       setCompletionNoteTask(null);
       setCompletionNote("");
       setCompletionDoNotAskAgain(false);
+      if (maintenanceView === "taskDetail" && selectedTaskId === task.id) {
+        setSelectedTaskId(null);
+        setMaintenanceView("main");
+      }
       setCompletionModalError(null);
       return true;
     } catch (caughtError) {
@@ -7055,17 +7083,21 @@ export default function App() {
     }
   ) {
     if (!selectedHouse) {
-      return;
+      return false;
     }
 
     setLoadingAction("task");
     setError(null);
 
     try {
-      await apiClient.updateMaintenanceTask(selectedHouse.id, task.id, patch);
-      await loadMaintenanceV1(selectedHouse.id);
+      const response = await apiClient.updateMaintenanceTask(selectedHouse.id, task.id, patch);
+      setTasks(current => current.map(item => item.id === task.id ? response.task : item));
+      await loadMaintenanceV1(selectedHouse.id).catch(() => {
+        setError("Opgaven er gemt, men oversigten kunne ikke opdateres. Åbn den igen, når forbindelsen er tilbage.");
+      });
+      return true;
     } catch (caughtError) {
-      setError(userFacingError(caughtError));
+      return false;
     } finally {
       setLoadingAction(null);
     }
@@ -7323,9 +7355,12 @@ export default function App() {
     setLoadingAction("photo");
     setError(null);
     try {
-      await apiClient.uploadHouseDocument(selectedHouse.id, { ...pendingDocument, ...metadata });
+      const response = await apiClient.uploadHouseDocument(selectedHouse.id, { ...pendingDocument, ...metadata });
+      setHouseDocuments(current => [response.document, ...current.filter(item => item.id !== response.document.id)]);
       setPendingDocument(null);
-      await loadHouseDocuments(selectedHouse.id);
+      await loadHouseDocuments(selectedHouse.id).catch(() => {
+        setError("Dokumentet er gemt, men oversigten kunne ikke opdateres. Undlad at uploade det igen.");
+      });
       return true;
     } catch (caughtError) {
       setError(userFacingError(caughtError));
@@ -7523,9 +7558,16 @@ export default function App() {
       return <HouseOnboarding {...onboardingProps} />;
     }
 
+    const activePhoto = housePhoto && housePhoto.houseId === selectedHouse?.id ? housePhoto : null;
+    const photoSource = activePhoto && accessTokenRef.current ? {
+      uri: `${apiClient.baseUrl}${activePhoto.contentPath}?v=${encodeURIComponent(activePhoto.id)}`,
+      headers: { authorization: `Bearer ${accessTokenRef.current}` }
+    } : undefined;
+
     if (activeTab === "dashboard") {
       return (
         <DashboardScreen
+          photo={photoSource}
           house={selectedHouse}
           houses={houses}
           publicDataSummary={selectedPublicDataSummary}
@@ -7565,17 +7607,8 @@ export default function App() {
           publicDataProfile={publicDataProfile}
           improvements={improvements}
           houseDocuments={houseDocuments}
-          housePhoto={housePhoto}
-          housePhotoUri={
-            housePhoto
-              ? `${apiClient.baseUrl}${housePhoto.contentPath}?v=${encodeURIComponent(housePhoto.id)}`
-              : null
-          }
-          housePhotoHeaders={
-            accessTokenRef.current
-              ? { authorization: `Bearer ${accessTokenRef.current}` }
-              : undefined
-          }
+          housePhoto={activePhoto}
+          photoSource={photoSource}
           onboarding={onboardingProps}
           houseView={houseView}
           improvementTitle={improvementTitle}
@@ -7691,6 +7724,10 @@ export default function App() {
       );
     }
 
+    if (activeTab === "maintenance" && maintenanceGuide) {
+      return <GuideLibraryScreen guides={guides} selectedGuide={maintenanceGuide} apiBaseUrl={apiClient.baseUrl} accessToken={accessTokenRef.current} onOpen={guide => openGuide(guide, "maintenance")} onBack={() => setMaintenanceGuide(null)} onExit={() => setMaintenanceGuide(null)} />;
+    }
+
     if (activeTab === "maintenance") {
       return (
         <MaintenanceScreen
@@ -7730,8 +7767,6 @@ export default function App() {
               return;
             }
             openGuide(guide, "maintenance");
-            setActiveTab("more");
-            setMoreView("guides");
           }}
           onBackToMaintenance={goBackToMaintenance}
           onOpenTaskDetail={(task) => {
@@ -7742,7 +7777,7 @@ export default function App() {
           onReverseHistory={(noteHandling) => void reverseSelectedHistory(noteHandling)}
           isReversingHistory={historyReversalInProgress}
           historyReversalError={historyReversalError}
-          onUpdateTask={(task, patch) => void updateTask(task, patch)}
+          onUpdateTask={updateTask}
           onDeleteTask={(task) => deleteTask(task)}
           showForm={showTaskForm}
           showDeadlinePicker={showDeadlinePicker}
@@ -7809,14 +7844,15 @@ export default function App() {
     if (activeTab === "documents") {
       return (
         <DocumentsScreen
+          error={error}
           documents={houseDocuments}
           isSaving={loadingAction === "photo" && !isPickingDocument}
           onOpenDocument={openHouseDocument}
           onDeleteDocument={(document) => void deleteHouseDocument(document)}
           onPickSource={(source) => void pickHouseDocument(source)}
-          onStartAddDocument={() => canStartDocumentCreation()}
+          onStartAddDocument={() => { setError(null); return canStartDocumentCreation(); }}
           onSaveDocument={saveHouseDocument}
-          onClearPickedFile={() => setPendingDocument(null)}
+          onClearPickedFile={() => { setPendingDocument(null); setError(null); }}
           fileName={pendingDocument?.fileName ?? null}
           isPicking={isPickingDocument}
         />
@@ -7884,6 +7920,7 @@ export default function App() {
 
     return (
       <MoreScreen
+        profileName={bootstrap?.profile?.displayName?.trim() || null}
         isLoggingOut={loadingAction === "logout"}
         onOpenProfile={() => setMoreView("profile")}
         onOpenSubscription={() => setMoreView("subscription")}
@@ -7905,7 +7942,7 @@ export default function App() {
   ) {
     return (
       <SafeAreaView style={styles.screen}>
-        <StatusBar style="dark" />
+        <StatusBar style={isDark ? "light" : "dark"} />
         <View style={styles.loadingState}>
           <ActivityIndicator color={theme.primary} />
           <Text style={styles.bodyText}>Henter Matriva...</Text>
@@ -7919,8 +7956,8 @@ export default function App() {
     unauthenticatedStep === "welcome"
   ) {
     return (
-      <View style={styles.screen}>
-        <StatusBar style="dark" />
+      <View style={styles.welcomeBackground}>
+        <StatusBar style={isDark ? "light" : "dark"} />
         <WelcomeScreen
           onCreateProfile={() => openUnauthenticatedMode("create")}
           onLogin={() => openUnauthenticatedMode("login")}
@@ -7932,7 +7969,7 @@ export default function App() {
   if (authStatus === "anonymous") {
     return (
       <SafeAreaView style={styles.screen}>
-        <StatusBar style="dark" />
+        <StatusBar style={isDark ? "light" : "dark"} />
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={styles.keyboardFrame}
@@ -7943,14 +7980,8 @@ export default function App() {
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
             keyboardShouldPersistTaps="handled"
           >
-            {error ? (
-              <Card>
-                <Text style={styles.errorTitle}>Der opstod et problem</Text>
-                <Text style={styles.errorText}>{error}</Text>
-              </Card>
-            ) : null}
-
             <LoginScreen
+              error={error}
               mode={unauthenticatedStep === "create" ? "create" : "login"}
               email={loginEmail}
               message={loginMessage}
@@ -7974,7 +8005,7 @@ export default function App() {
   if (appCompatibilityState === "upgrade_required") {
     return (
       <SafeAreaView style={styles.screen}>
-        <StatusBar style="dark" />
+        <StatusBar style={isDark ? "light" : "dark"} />
         <ScrollView
           automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
           contentContainerStyle={styles.content}
@@ -7990,7 +8021,7 @@ export default function App() {
   if (!bootstrap) {
     return (
       <SafeAreaView style={styles.screen}>
-        <StatusBar style="dark" />
+        <StatusBar style={isDark ? "light" : "dark"} />
         <ScrollView
           automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
           contentContainerStyle={styles.content}
@@ -8015,7 +8046,7 @@ export default function App() {
   if (bootstrap.onboarding.state === "profile_required") {
     return (
       <SafeAreaView style={styles.screen}>
-        <StatusBar style="dark" />
+        <StatusBar style={isDark ? "light" : "dark"} />
         <ScrollView
           automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
           contentContainerStyle={styles.content}
@@ -8051,7 +8082,7 @@ export default function App() {
   if (bootstrap.onboarding.state === "house_required") {
     return (
       <SafeAreaView style={styles.screen}>
-        <StatusBar style="dark" />
+        <StatusBar style={isDark ? "light" : "dark"} />
         <ScrollView
           automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
           contentContainerStyle={styles.content}
@@ -8070,17 +8101,23 @@ export default function App() {
     );
   }
 
+  const isMoreMenu = activeTab === "more" && moreView === "menu" && !isAddingHouse;
+
   return (
     <SafeAreaView style={styles.screen}>
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? "light" : "dark"} />
+      <NavigationGuardContext.Provider value={navigationGuard}>
       <View style={styles.appFrame}>
-        <View style={styles.globalHeader}>
-          <View />
-          <Pressable accessibilityRole="button" accessibilityLabel="Åbn notifikationer" onPress={() => { setNotificationCenterVisible(true); setNotificationLoading(true); void loadNotificationState(selectedHouseId).finally(() => setNotificationLoading(false)); }} style={styles.notificationBell}>
+        {!isMoreMenu ? <View style={styles.globalHeader}>
+          <View style={styles.wordmarkRow}>
+            <Image accessible={false} source={matrivaSymbol} style={styles.wordmarkSymbol} resizeMode="contain" />
+            <Text style={styles.wordmarkName}>Matriva</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Åbn notifikationer${notificationUnreadCount > 0 ? `, ${notificationUnreadCount} ulæste` : ""}`} onPress={() => { setNotificationCenterVisible(true); setNotificationLoading(true); void loadNotificationState(selectedHouseId).finally(() => setNotificationLoading(false)); }} style={styles.notificationBell}>
             <MaterialCommunityIcons name="bell-outline" color={theme.primary} size={25} />
             {notificationUnreadCount > 0 ? <View style={styles.notificationBadge}><Text style={styles.notificationBadgeText}>{notificationUnreadCount > 99 ? "99+" : notificationUnreadCount}</Text></View> : null}
           </Pressable>
-        </View>
+        </View> : null}
         {activeTab === "documents" ? null : <NumericKeyboardAccessory />}
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -8096,8 +8133,7 @@ export default function App() {
             >
               {error ? (
                 <Card>
-                  <Text style={styles.errorTitle}>Der opstod et problem</Text>
-                  <Text style={styles.errorText}>{error}</Text>
+                  <InlineMessage title="Der opstod et problem" message={error} tone="error" />
                 </Card>
               ) : null}
               {renderActiveScreen()}
@@ -8184,12 +8220,11 @@ export default function App() {
                 accessibilityState={{ selected: isActive }}
                 key={tab.key}
                 onPress={() => {
-                  setActiveTab(tab.key);
-                  if (tab.key === "house") {
-                    setHouseView("overview");
-                  }
+                  if (tab.key === activeTab || navigationGuard.current.busy) return;
+                  confirmDiscardChanges(navigationGuard.current.dirty, () => setActiveTab(tab.key));
+
                 }}
-                style={[styles.tabItem, isActive ? styles.tabItemActive : null]}
+                style={[styles.tabItem, isActive && !isMoreMenu ? styles.tabItemActive : null]}
               >
                 {tab.key === "house" ? (
                   <Image
@@ -8200,7 +8235,7 @@ export default function App() {
                 ) : (
                   <MaterialCommunityIcons
                     accessibilityElementsHidden
-                    color={isActive ? theme.primary : theme.muted}
+                    color={isActive ? theme.accent : theme.muted}
                     name={tab.icon}
                     size={22}
                     style={styles.tabIcon}
@@ -8212,11 +8247,12 @@ export default function App() {
           })}
         </View>
       </View>
+      </NavigationGuardContext.Provider>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(theme => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: theme.background,
@@ -8225,16 +8261,45 @@ const styles = StyleSheet.create({
   appFrame: {
     flex: 1
   },
+  photoLayer: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
+  welcomeFade: { position: "absolute", bottom: 0, width: "100%", height: "36%", tintColor: theme.hero },
+  welcomeLegalBacking: { backgroundColor: "rgba(23,30,42,0.82)" },
+  welcomeNight: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(21,29,44,0.62)" },
+  wordmarkRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  wordmarkSymbol: { width: 22, height: 24, tintColor: theme.text },
+  wordmarkName: { color: theme.text, fontSize: 22, fontWeight: "600", letterSpacing: -0.9 },
+  authIcon: { alignSelf: "flex-start", backgroundColor: theme.primarySoft, borderRadius: 16, padding: 14, marginVertical: 6 },
+  backLine: { width: "100%" },
+  backAction: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingRight: 12 },
+  backLabel: { color: theme.accent, fontSize: 16, fontWeight: "600" },
+  housePortrait: { justifyContent: "flex-end", backgroundColor: theme.hero, minHeight: 146, overflow: "hidden" },
+  housePortraitWithPhoto: { minHeight: 228 },
+  portraitCaption: { paddingHorizontal: 19, paddingVertical: 17, gap: 4 },
+  portraitPhotoCaption: { backgroundColor: "rgba(20,27,38,0.77)" },
+  portraitLabel: { color: theme.heroMuted, fontSize: 11, letterSpacing: 1.7, fontWeight: "700" },
+  portraitTitle: { color: theme.heroText, fontFamily: journalSerif, fontSize: 35, lineHeight: 42, letterSpacing: -1 },
+  portraitDetail: { color: theme.heroMuted, fontSize: 15, lineHeight: 21 },
+  guideCover: { backgroundColor: theme.hero, padding: 20, gap: 9 },
+  dateMargin: { alignItems: "center", minWidth: 38, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: theme.border, paddingRight: 8 },
+  dateDay: { color: theme.accent, fontFamily: journalSerif, fontSize: 24, lineHeight: 30 },
+  dateMonth: { color: theme.accent, fontSize: 10, letterSpacing: 0.8, fontWeight: "700" },
+  journalRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomColor: theme.border, borderBottomWidth: StyleSheet.hairlineWidth },
+  folderBlue: { backgroundColor: theme.folderBlue },
+  folderTab: { position: "absolute", top: -6, left: -2, width: "42%", height: 7, borderTopLeftRadius: 5, borderTopRightRadius: 8, backgroundColor: theme.folderPaper },
+  maintenanceNavigation: { flexDirection: "row", backgroundColor: theme.primarySoft, borderRadius: 12, padding: 3 },
+  maintenanceTab: { minHeight: 44, flex: 1, alignItems: "center", justifyContent: "center", borderRadius: 9 },
+  maintenanceTabSelected: { backgroundColor: theme.surface },
+  seasonFilterButton: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
   globalHeader: {
     alignItems: "center",
     flexDirection: "row",
     justifyContent: "space-between",
-    minHeight: 42,
+    minHeight: 44,
     paddingHorizontal: 18
   },
   notificationBell: {
     alignItems: "center",
-    height: 40,
+    height: 44,
     justifyContent: "center",
     width: 44
   },
@@ -8248,13 +8313,15 @@ const styles = StyleSheet.create({
     right: 1,
     top: 1
   },
-  notificationBadgeText: { color: theme.surface, fontSize: 10, fontWeight: "900" },
+  notificationBadgeText: { color: theme.onPrimary, fontSize: 10, fontWeight: "900" },
   notificationCenterHeader: { alignItems: "center", borderBottomColor: theme.border, borderBottomWidth: 1, flexDirection: "row", justifyContent: "space-between", padding: 18 },
   notificationSwipeHint: { alignItems: "center", backgroundColor: theme.primaryFaint, borderColor: theme.primarySoft, borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
   notificationSwipeHintIcon: { color: theme.primary, fontSize: 24, fontWeight: "800" },
   notificationSwipeHintText: { color: theme.text, flex: 1, fontSize: 13, fontWeight: "600", lineHeight: 18 },
   notificationSwipeHintClose: { color: theme.muted, fontSize: 20, paddingHorizontal: 4 },
-  notificationCard: { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: 14, borderWidth: 1, padding: 14, rowGap: 6 },
+  notificationCard: {
+    borderBottomColor: theme.border, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 13, paddingHorizontal: 8, gap: 6, backgroundColor: theme.background
+  },
   notificationCardUnread: { backgroundColor: theme.primaryFaint, borderColor: theme.primarySoft },
   notificationTitleRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
   unreadDot: { backgroundColor: theme.primary, borderRadius: 5, height: 10, width: 10 },
@@ -8280,7 +8347,10 @@ const styles = StyleSheet.create({
     fontWeight: "700"
   },
   content: {
-    paddingBottom: 108,
+    maxWidth: 760,
+    width: "100%",
+    alignSelf: "center",
+    paddingBottom: 24,
     paddingHorizontal: 18,
     paddingTop: 18,
     rowGap: 14
@@ -8289,100 +8359,48 @@ const styles = StyleSheet.create({
     flexGrow: 1
   },
   stack: {
-    rowGap: 12
+    rowGap: 16
   },
   welcomeBackground: {
     backgroundColor: theme.primaryFaint,
     flex: 1
   },
-  welcomeBackgroundImage: {
-    backgroundColor: theme.primaryFaint
-  },
-  welcomeBottomFade: {
-    bottom: 0,
-    left: 0,
-    position: "absolute",
-    right: 0
-  },
-  welcomeBottomFadeImage: {
-    height: "100%",
-    width: "100%"
-  },
   welcomeSafeArea: {
+    paddingTop: Platform.OS === "android" ? NativeStatusBar.currentHeight ?? 0 : 0,
     flex: 1
   },
   welcomeContent: {
-    flexGrow: 1,
-    justifyContent: "space-between",
-    paddingBottom: 22,
-    paddingHorizontal: 28,
-    paddingTop: 92
+    flexGrow: 1, justifyContent: "space-between", paddingBottom: 10, paddingHorizontal: 24, paddingTop: 44, gap: 50
   },
   welcomeContentCompact: {
-    paddingBottom: 14,
-    paddingHorizontal: 22,
-    paddingTop: 54
+    paddingTop: 20, paddingHorizontal: 20
   },
   welcomeBrand: {
-    alignItems: "center",
-    paddingTop: 34
-  },
-  welcomeBrandCompact: {
-    paddingTop: 10
+    alignItems: "center", gap: 7
   },
   welcomeHouseMark: {
-    height: 110,
-    marginBottom: 2,
-    width: 84
+    tintColor: theme.text, height: 54, width: 54
   },
   welcomeWordmark: {
-    color: theme.text,
-    fontSize: 43,
-    fontWeight: "500",
-    letterSpacing: 10,
-    lineHeight: 54,
-    marginLeft: 10,
-    textAlign: "center"
+    color: theme.text, fontSize: 14, fontWeight: "700", letterSpacing: 4, textAlign: "center"
   },
   welcomeTagline: {
-    color: theme.muted,
-    fontSize: 19,
-    fontWeight: "500",
-    lineHeight: 26,
-    marginTop: 2,
-    textAlign: "center"
+    color: theme.text, fontFamily: journalSerif, fontSize: 40, lineHeight: 49, letterSpacing: -1.5, textAlign: "center"
   },
   welcomeBottom: {
-    rowGap: 18
+    gap: 8, maxWidth: 450, width: "100%", alignSelf: "center"
   },
   welcomeActions: {
     rowGap: 10
   },
   welcomePrimaryButton: {
-    alignItems: "center",
-    backgroundColor: theme.primaryPressed,
-    borderRadius: 15,
-    justifyContent: "center",
-    minHeight: 64,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    shadowColor: theme.text,
-    shadowOffset: {
-      height: 5,
-      width: 0
-    },
-    shadowOpacity: 0.18,
-    shadowRadius: 14
+    alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: theme.hero, minHeight: 50, padding: 10
   },
   welcomePrimaryButtonPressed: {
-    backgroundColor: theme.primaryPressed,
-    opacity: 0.92,
-    transform: [{ scale: 0.992 }]
+    opacity: 0.88
   },
   welcomePrimaryButtonText: {
-    color: theme.surface,
-    fontSize: 20,
-    fontWeight: "800"
+    color: theme.heroText, fontSize: 17, fontWeight: "600"
   },
   welcomeButtonContent: {
     alignItems: "center",
@@ -8390,104 +8408,23 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "center"
   },
-  welcomeLockIcon: {
-    height: 32,
-    position: "relative",
-    width: 27
-  },
-  welcomeLockShackle: {
-    borderColor: theme.surface,
-    borderRadius: 10,
-    borderWidth: 3,
-    height: 16,
-    left: 5,
-    position: "absolute",
-    top: 0,
-    width: 17
-  },
-  welcomeLockBody: {
-    backgroundColor: "transparent",
-    borderColor: theme.surface,
-    borderRadius: 3,
-    borderWidth: 3,
-    bottom: 0,
-    height: 19,
-    position: "absolute",
-    width: 27
-  },
-  welcomeUserIcon: {
-    alignItems: "center",
-    height: 32,
-    justifyContent: "flex-end",
-    width: 27
-  },
-  welcomeUserHead: {
-    borderColor: theme.primary,
-    borderRadius: 8,
-    borderWidth: 3,
-    height: 14,
-    position: "absolute",
-    top: 0,
-    width: 14
-  },
-  welcomeUserShoulders: {
-    borderColor: theme.primary,
-    borderRadius: 13,
-    borderWidth: 3,
-    height: 15,
-    width: 27
-  },
   welcomeSecondaryButton: {
-    alignItems: "center",
-    backgroundColor: theme.surface,
-    borderColor: theme.border,
-    borderRadius: 15,
-    borderWidth: 1,
-    justifyContent: "center",
-    minHeight: 64,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    shadowColor: theme.text,
-    shadowOffset: {
-      height: 4,
-      width: 0
-    },
-    shadowOpacity: 0.14,
-    shadowRadius: 12
+    alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: theme.heroText, minHeight: 50, padding: 10
   },
   welcomeSecondaryButtonPressed: {
-    backgroundColor: theme.primarySoft,
-    opacity: 0.92,
-    transform: [{ scale: 0.992 }]
+    opacity: 0.88
   },
   welcomeSecondaryButtonText: {
-    color: theme.text,
-    fontSize: 20,
-    fontWeight: "800"
+    color: theme.hero, fontSize: 17, fontWeight: "600"
   },
   welcomeLegal: {
-    color: theme.text,
-    fontSize: 13,
-    fontWeight: "600",
-    lineHeight: 19,
-    paddingHorizontal: 10,
-    textAlign: "center"
+    color: theme.heroText, fontSize: 12, lineHeight: 17, textAlign: "center"
   },
   welcomeLegalContainer: {
-    alignSelf: "center",
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 8
+    alignSelf: "center", borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5
   },
   welcomeLegalLink: {
-    color: theme.primary,
-    textDecorationLine: "underline"
-  },
-  welcomeVersion: {
-    color: theme.muted,
-    fontSize: 11,
-    marginTop: 4,
-    textAlign: "center"
+    color: theme.heroText, textDecorationLine: "underline"
   },
   authVersion: {
     color: theme.muted,
@@ -8506,44 +8443,31 @@ const styles = StyleSheet.create({
     rowGap: 5
   },
   eyebrow: {
-    color: theme.primary,
-    fontSize: 12,
-    fontWeight: "800"
+    color: theme.accent, fontSize: 12, letterSpacing: 1.4, fontWeight: "700", textTransform: "uppercase"
   },
   sectionTitle: {
-    color: theme.text,
-    fontSize: 24,
-    fontWeight: "800",
-    lineHeight: 29
+    color: theme.text, fontSize: 30, lineHeight: 37, letterSpacing: -0.9, fontWeight: "700"
   },
   sectionSubtitle: {
-    color: theme.muted,
-    fontSize: 14,
-    lineHeight: 20
+    color: theme.muted, fontSize: 16, lineHeight: 23
   },
+  textAction: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
   screenTitleRow: {
+    flexWrap: "wrap",
+    rowGap: 10,
     alignItems: "center",
     columnGap: 16,
     flexDirection: "row",
     justifyContent: "space-between"
   },
   card: {
-    backgroundColor: theme.surface,
-    borderRadius: 8,
-    padding: 14,
-    rowGap: 10,
-    shadowColor: theme.text,
-    shadowOffset: { height: 3, width: 0 },
-    shadowOpacity: 0.05,
-    shadowRadius: 12
+    paddingVertical: 12, rowGap: 12, borderTopColor: theme.border, borderTopWidth: StyleSheet.hairlineWidth
   },
   softCard: {
-    backgroundColor: theme.primaryFaint,
-    shadowOpacity: 0
+    backgroundColor: theme.primaryFaint, borderRadius: 12, padding: 16, borderTopWidth: 0
   },
   plainCard: {
-    backgroundColor: theme.surface,
-    shadowOpacity: 0.08
+    borderTopWidth: 0
   },
   cardHeaderRow: {
     alignItems: "flex-start",
@@ -8552,16 +8476,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between"
   },
   cardTitle: {
-    color: theme.text,
-    flex: 1,
-    fontSize: 16,
-    fontWeight: "800",
-    lineHeight: 21
+    color: theme.text, flexShrink: 1, fontSize: 19, lineHeight: 24, fontWeight: "600", letterSpacing: -0.4
   },
   guideHeroImage: {
-    borderRadius: 12,
-    height: 220,
-    width: "100%"
+    width: "100%", height: 145, borderRadius: 8
   },
   guideInlineImage: {
     borderRadius: 10,
@@ -8570,26 +8488,20 @@ const styles = StyleSheet.create({
     width: "100%"
   },
   guideSectionCard: {
-    borderTopColor: theme.border,
-    borderTopWidth: 1,
-    paddingVertical: 12,
-    rowGap: 5
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border, paddingVertical: 16, rowGap: 9
   },
   bodyText: {
     color: theme.muted,
-    fontSize: 14,
-    lineHeight: 20
+    fontSize: 17,
+    lineHeight: 25
   },
   compactBodyText: {
     color: theme.muted,
-    fontSize: 13,
-    lineHeight: 18
+    fontSize: 15,
+    lineHeight: 22
   },
   emptyTitle: {
-    color: theme.text,
-    fontSize: 18,
-    fontWeight: "800",
-    lineHeight: 24
+    color: theme.text, fontFamily: journalSerif, fontSize: 25, lineHeight: 32
   },
   label: {
     color: theme.text,
@@ -8600,15 +8512,7 @@ const styles = StyleSheet.create({
     rowGap: 8
   },
   input: {
-    backgroundColor: theme.surface,
-    borderColor: theme.border,
-    borderRadius: 8,
-    borderWidth: 1,
-    color: theme.text,
-    fontSize: 15,
-    minHeight: 50,
-    paddingHorizontal: 14,
-    paddingVertical: 12
+    backgroundColor: theme.primaryFaint, borderRadius: 10, color: theme.text, fontSize: 17, minHeight: 48, paddingHorizontal: 14, paddingVertical: 10
   },
   priceInputRow: {
     alignItems: "center",
@@ -8672,7 +8576,7 @@ const styles = StyleSheet.create({
     fontWeight: "800"
   },
   datePickerBackdrop: {
-    backgroundColor: "rgba(15, 92, 73, 0.34)",
+    backgroundColor: "rgba(32, 42, 60, 0.34)",
     flex: 1,
     justifyContent: "flex-end"
   },
@@ -8761,7 +8665,7 @@ const styles = StyleSheet.create({
     borderColor: theme.primary
   },
   reverseRadioCheck: {
-    color: theme.surface,
+    color: theme.onPrimary,
     fontSize: 14,
     fontWeight: "900"
   },
@@ -8791,7 +8695,9 @@ const styles = StyleSheet.create({
     backgroundColor: theme.primaryPressed
   },
   primaryButtonText: {
-    color: theme.surface,
+    flexShrink: 1,
+    textAlign: "center",
+    color: theme.onPrimary,
     fontSize: 15,
     fontWeight: "800"
   },
@@ -8800,7 +8706,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.primarySoft,
     borderRadius: 8,
     justifyContent: "center",
-    minHeight: 42,
+    minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 10
   },
@@ -8808,6 +8714,8 @@ const styles = StyleSheet.create({
     backgroundColor: theme.primaryFaint
   },
   secondaryButtonText: {
+    flexShrink: 1,
+    textAlign: "center",
     color: theme.primary,
     fontSize: 14,
     fontWeight: "800"
@@ -8869,14 +8777,13 @@ const styles = StyleSheet.create({
   },
   completeControl: {
     alignItems: "center",
-    borderColor: theme.primary,
     borderRadius: 12,
-    borderWidth: 2,
-    height: 24,
+    height: 44,
     justifyContent: "center",
     marginTop: 2,
-    width: 24
+    width: 44
   },
+  completeIndicator: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: theme.primary, alignItems: "center", justifyContent: "center" },
   completeControlPressed: {
     backgroundColor: theme.primarySoft
   },
@@ -8958,12 +8865,7 @@ const styles = StyleSheet.create({
     color: theme.primary
   },
   sectionEyebrow: {
-    color: theme.subtle,
-    fontSize: 11,
-    fontWeight: "900",
-    letterSpacing: 0,
-    marginBottom: 8,
-    textTransform: "uppercase"
+    color: theme.accent, fontSize: 12, fontWeight: "700", letterSpacing: 1.2, textTransform: "uppercase", marginVertical: 5
   },
   historyRow: {
     backgroundColor: theme.primaryFaint,
@@ -8985,25 +8887,32 @@ const styles = StyleSheet.create({
     paddingVertical: 8
   },
   documentAddButton: { alignItems: "center", backgroundColor: theme.primary, borderRadius: 22, height: 44, justifyContent: "center", width: 44 },
-  documentAddButtonText: { color: theme.surface, fontSize: 30, fontWeight: "500", lineHeight: 34 },
-  documentSearch: { backgroundColor: theme.surface, borderRadius: 14, color: theme.text, fontSize: 17, minHeight: 58, paddingHorizontal: 18 },
+  documentAddButtonText: { color: theme.onPrimary, fontSize: 30, fontWeight: "500", lineHeight: 34 },
+  documentSearch: {
+    backgroundColor: theme.primaryFaint, borderRadius: 10, color: theme.text, fontSize: 16, minHeight: 46, paddingHorizontal: 14
+  },
   documentChips: { columnGap: 8, paddingVertical: 2 },
   documentChip: { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: 22, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 10 },
   documentChipActive: { backgroundColor: theme.primary, borderColor: theme.primary },
   documentChipText: { color: theme.text, fontSize: 14, fontWeight: "700" },
-  documentChipTextActive: { color: theme.surface },
+  documentChipTextActive: { color: theme.onPrimary },
   documentSectionTitle: { color: theme.text, fontSize: 21, fontWeight: "900", marginTop: 8 },
   categoryGrid: { columnGap: 10, flexDirection: "row", flexWrap: "wrap", rowGap: 10 },
-  categoryCard: { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: 14, borderWidth: 1, minHeight: 120, padding: 14, width: "48%" },
-  categoryCardActive: { backgroundColor: theme.primarySoft, borderColor: theme.primary },
-  categoryIcon: { alignItems: "center", backgroundColor: theme.primarySoft, borderRadius: 10, height: 48, justifyContent: "center", marginBottom: 10, width: 48 },
+  categoryCard: {
+    backgroundColor: theme.folderPaper, borderColor: "transparent", borderWidth: 2, borderRadius: 9, minHeight: 78, paddingHorizontal: 12, paddingTop: 18, paddingBottom: 9, width: "48%", marginTop: 6
+  },
+  categoryCardActive: {
+    borderColor: theme.accent
+  },
   categoryTitle: { color: theme.text, fontSize: 15, fontWeight: "800" },
   categoryCount: { color: theme.subtle, fontSize: 13, marginTop: 4 },
   documentRow: { alignItems: "center", backgroundColor: theme.surface, borderRadius: 14, columnGap: 12, minHeight: 82, padding: 12 },
-  documentListRow: { alignItems: "center", backgroundColor: theme.surface, borderRadius: 14, columnGap: 14, flexDirection: "row", minHeight: 86, paddingHorizontal: 14, paddingVertical: 12 },
+  documentListRow: {
+    alignItems: "center", borderBottomColor: theme.border, borderBottomWidth: StyleSheet.hairlineWidth, columnGap: 12, flexDirection: "row", minHeight: 66, paddingVertical: 9
+  },
   documentListIcon: { alignItems: "center", borderRadius: 11, height: 54, justifyContent: "center", width: 54 },
   pendingDocumentRow: { alignItems: "center", backgroundColor: theme.surface, borderRadius: 14, columnGap: 12, flexDirection: "row", minHeight: 76, paddingHorizontal: 10, paddingVertical: 10 },
-  pendingDocumentRemove: { alignItems: "center", justifyContent: "center", padding: 2 },
+  pendingDocumentRemove: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44, padding: 2 },
   documentPdfIcon: { backgroundColor: theme.errorSoft },
   documentPdfIconText: { color: theme.error, fontSize: 13, fontWeight: "900" },
   documentImageIcon: { backgroundColor: theme.primarySoft },
@@ -9018,7 +8927,7 @@ const styles = StyleSheet.create({
   documentChevron: { color: theme.subtle, fontSize: 32 },
   missingLabel: { color: theme.warning, fontSize: 10, fontWeight: "900", marginTop: 3 },
   modalSurface: { backgroundColor: theme.background, flex: 1 },
-  modalContent: { padding: 20, rowGap: 10 },
+  modalContent: { maxWidth: 760, width: "100%", alignSelf: "center", padding: 20, rowGap: 10 },
   modalTitle: { color: theme.text, flex: 1, fontSize: 25, fontWeight: "900" },
   cancelText: { color: theme.primary, fontSize: 16, fontWeight: "800" },
   sourceRow: { columnGap: 8, flexDirection: "row", marginBottom: 12 },
@@ -9029,13 +8938,13 @@ const styles = StyleSheet.create({
   documentPreviewSurface: { backgroundColor: theme.background, flex: 1 },
   documentPreviewHeader: { alignItems: "center", borderBottomColor: theme.border, borderBottomWidth: 1, flexDirection: "row", gap: 12, justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 14 },
   documentPreviewTitle: { color: theme.text, flex: 1, fontSize: 17, fontWeight: "800" },
-  documentPreviewClose: { paddingHorizontal: 4, paddingVertical: 6 },
+  documentPreviewClose: { minHeight: 44, minWidth: 44, justifyContent: "center", paddingHorizontal: 8, paddingVertical: 8 },
   documentPreviewCloseText: { color: theme.primary, fontSize: 16, fontWeight: "800" },
   documentPreviewImage: { flex: 1, width: "100%" },
   documentPreviewWebView: { backgroundColor: theme.surface, flex: 1, width: "100%" },
   documentDetailContent: { padding: 20, rowGap: 14 },
   documentDetailHeader: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", paddingBottom: 4 },
-  documentDetailBack: { alignItems: "center", backgroundColor: theme.surface, borderRadius: 20, height: 40, justifyContent: "center", width: 40 },
+  documentDetailBack: { alignItems: "center", backgroundColor: theme.surface, borderRadius: 20, height: 44, justifyContent: "center", width: 44 },
   documentDetailBackText: { color: theme.text, fontSize: 30, lineHeight: 32 },
   documentDetailHeaderTitle: { color: theme.text, fontSize: 20, fontWeight: "900" },
   documentDetailHeaderSpacer: { width: 40 },
@@ -9051,13 +8960,13 @@ const styles = StyleSheet.create({
   documentNoteToggle: { alignItems: "center", borderBottomColor: theme.border, borderBottomWidth: 1, flexDirection: "row", justifyContent: "space-between", paddingVertical: 13 },
   documentNoteText: { color: theme.text, fontSize: 14, lineHeight: 21, paddingBottom: 14, paddingTop: 10 },
   selectorField: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  selectorBackdrop: { backgroundColor: "rgba(15, 92, 73, 0.24)", flex: 1, justifyContent: "flex-end" },
+  selectorBackdrop: { backgroundColor: "rgba(32, 42, 60, 0.24)", flex: 1, justifyContent: "flex-end" },
   selectorPanel: { backgroundColor: theme.background, borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: "82%", padding: 20 },
   selectorGroup: { marginTop: 14, rowGap: 6 },
   selectorGroupTitle: { color: theme.subtle, fontSize: 12, fontWeight: "900", textTransform: "uppercase" },
   selectorOption: { alignItems: "center", backgroundColor: theme.surface, borderColor: theme.border, borderRadius: 10, borderWidth: 1, flexDirection: "row", justifyContent: "space-between", minHeight: 48, paddingHorizontal: 14 },
   selectorOptionSelected: { backgroundColor: theme.primarySoft, borderColor: theme.primary },
-  selectorOptionText: { color: theme.text, fontSize: 15, fontWeight: "700" },
+  selectorOptionText: { flexShrink: 1, color: theme.text, fontSize: 15, fontWeight: "700" },
   selectorOptionTextSelected: { color: theme.primaryPressed },
   selectorCheck: { color: theme.primary, fontSize: 18, fontWeight: "900" },
   switchRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
@@ -9099,43 +9008,14 @@ const styles = StyleSheet.create({
     lineHeight: 18
   },
   summaryHeader: {
-    alignItems: "flex-start",
-    columnGap: 12,
-    flexDirection: "row",
-    justifyContent: "space-between"
+    flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, justifyContent: "space-between"
   },
   summaryTitleGroup: {
     flex: 1,
     rowGap: 4
   },
-  summaryStats: {
-    backgroundColor: theme.primaryFaint,
-    borderRadius: 8,
-    columnGap: 8,
-    flexDirection: "row",
-    padding: 12
-  },
-  summaryStat: {
-    flex: 1,
-    rowGap: 2
-  },
-  summaryStatValue: {
-    color: theme.text,
-    fontSize: 23,
-    fontWeight: "900"
-  },
-  summaryStatLabel: {
-    color: theme.muted,
-    fontSize: 12,
-    fontWeight: "700",
-    lineHeight: 16
-  },
   summaryTaskPreview: {
-    borderColor: theme.border,
-    borderRadius: 8,
-    borderWidth: 1,
-    padding: 14,
-    rowGap: 8
+    paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.border
   },
   summaryTaskList: {
     rowGap: 8
@@ -9178,6 +9058,8 @@ const styles = StyleSheet.create({
   },
   buttonRow: {
     columnGap: 10,
+    rowGap: 10,
+    flexWrap: "wrap",
     flexDirection: "row",
     justifyContent: "flex-end"
   },
@@ -9187,7 +9069,7 @@ const styles = StyleSheet.create({
     minHeight: 44
   },
   compactFormButton: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 10,
     paddingVertical: 6
   },
@@ -9328,7 +9210,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     flexDirection: "row",
     justifyContent: "space-between",
-    minHeight: 42,
+    minHeight: 44,
     paddingHorizontal: 4
   },
   profileSectionHeaderPressed: {
@@ -9355,10 +9237,7 @@ const styles = StyleSheet.create({
     rowGap: 10
   },
   detailTitle: {
-    color: theme.text,
-    fontSize: 15,
-    fontWeight: "800",
-    lineHeight: 20
+    fontFamily: journalSerif, color: theme.text, fontSize: 32, lineHeight: 40, letterSpacing: -0.8
   },
   publicBuildingRow: {
     backgroundColor: theme.primaryFaint,
@@ -9381,9 +9260,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: theme.primarySoft,
     borderRadius: 8,
-    height: 42,
+    height: 48,
     justifyContent: "center",
-    width: 42
+    width: 48
   },
   iconActionText: {
     color: theme.primary,
@@ -9420,14 +9299,7 @@ const styles = StyleSheet.create({
     gap: 10
   },
   overviewFactCard: {
-    backgroundColor: theme.surface,
-    borderColor: "#D8E1EA",
-    borderRadius: 10,
-    borderWidth: 1,
-    minHeight: 98,
-    padding: 14,
-    rowGap: 6,
-    width: "48%"
+    borderTopColor: theme.border, borderTopWidth: 1, paddingVertical: 12, rowGap: 5, flexBasis: 85, flexGrow: 1, flexShrink: 1
   },
   overviewFactIcon: {
     color: theme.primary,
@@ -9436,7 +9308,7 @@ const styles = StyleSheet.create({
     lineHeight: 22
   },
   overviewFactLabel: {
-    color: "#63748B",
+    color: theme.muted,
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.5,
@@ -9444,21 +9316,10 @@ const styles = StyleSheet.create({
     textTransform: "uppercase"
   },
   overviewFactValue: {
-    color: "#19202A",
-    fontSize: 16,
-    fontWeight: "800",
-    lineHeight: 21
+    color: theme.text, fontSize: 24, lineHeight: 31, fontFamily: journalSerif,
   },
   linkRow: {
-    alignItems: "center",
-    backgroundColor: theme.surface,
-    borderColor: theme.border,
-    borderRadius: 8,
-    borderWidth: 1,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    minHeight: 52,
-    paddingHorizontal: 14
+    alignItems: "center", borderBottomColor: theme.border, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 13, minHeight: 48, flexDirection: "row", justifyContent: "space-between", gap: 8
   },
   linkRowPressed: {
     backgroundColor: theme.primaryFaint,
@@ -9495,17 +9356,10 @@ const styles = StyleSheet.create({
     paddingVertical: 6
   },
   textLink: {
-    color: theme.primary,
-    fontSize: 14,
-    fontWeight: "800"
+    color: theme.accent, fontSize: 15, fontWeight: "600"
   },
   improvementCard: {
-    backgroundColor: theme.surface,
-    borderColor: theme.border,
-    borderRadius: 8,
-    borderWidth: 1,
-    padding: 14,
-    rowGap: 8
+    paddingHorizontal: 2
   },
   documentArchiveRow: {
     alignItems: "center",
@@ -9549,14 +9403,7 @@ const styles = StyleSheet.create({
     fontWeight: "800"
   },
   taskDetailCard: {
-    backgroundColor: theme.surface,
-    borderRadius: 8,
-    padding: 12,
-    rowGap: 8,
-    shadowColor: theme.text,
-    shadowOffset: { height: 3, width: 0 },
-    shadowOpacity: 0.04,
-    shadowRadius: 10
+    rowGap: 14, paddingVertical: 8
   },
   taskDetailHeader: {
     alignItems: "flex-start",
@@ -9565,8 +9412,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between"
   },
   taskDetailTitle: {
-    flex: 1,
-    flexShrink: 1
+    flex: 1
   },
   compactActionRow: {
     alignItems: "center",
@@ -9583,7 +9429,7 @@ const styles = StyleSheet.create({
   },
   ownerClaimBackdrop: {
     alignItems: "center",
-    backgroundColor: "rgba(7, 35, 31, 0.42)",
+    backgroundColor: "rgba(22, 30, 43, 0.42)",
     flex: 1,
     justifyContent: "center",
     padding: 24
@@ -9717,11 +9563,17 @@ const styles = StyleSheet.create({
     color: theme.muted,
     fontSize: 13
   },
-  menuRowContent: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between"
+  moreTitle: { color: theme.text, fontSize: 32, fontWeight: "700", lineHeight: 39, letterSpacing: -1, marginBottom: 12 },
+  moreGroupGap: { marginTop: 16 },
+  moreRow: {
+    flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.border
   },
+  moreRowCopy: { flex: 1, gap: 3 },
+  moreLabel: { color: theme.text, fontSize: 16, fontWeight: "600", lineHeight: 21, letterSpacing: -0.3 },
+  moreDetail: { color: theme.muted, fontSize: 13, lineHeight: 18 },
+  moreLogout: { alignItems: "center", justifyContent: "center", minHeight: 48, paddingVertical: 12 },
+  moreLogoutLabel: { color: theme.accent, fontSize: 15, fontWeight: "600" },
   attentionBadge: {
     alignItems: "center",
     backgroundColor: theme.error,
@@ -9732,7 +9584,7 @@ const styles = StyleSheet.create({
     justifyContent: "center"
   },
   attentionBadgeText: {
-    color: theme.surface,
+    color: theme.onPrimary,
     fontSize: 11,
     fontWeight: "900"
   },
@@ -9740,14 +9592,10 @@ const styles = StyleSheet.create({
     backgroundColor: theme.surface,
     borderTopColor: theme.border,
     borderTopWidth: 1,
-    bottom: Platform.OS === "ios" ? -34 : 0,
     flexDirection: "row",
-    left: 0,
     paddingBottom: 12,
     paddingHorizontal: 8,
     paddingTop: 8,
-    position: "absolute",
-    right: 0
   },
   tabItem: {
     alignItems: "center",
@@ -9759,18 +9607,16 @@ const styles = StyleSheet.create({
     rowGap: 5
   },
   tabItemActive: {
-    backgroundColor: theme.primarySoft
+    borderTopColor: theme.accent, borderTopWidth: 2
   },
   tabIcon: {
     textAlign: "center"
   },
   tabHouseIcon: {
-    height: 22,
-    resizeMode: "contain",
-    width: 22
+    tintColor: theme.accent, height: 22, resizeMode: "contain", width: 22
   },
   tabHouseIconInactive: {
-    opacity: 0.55
+    tintColor: theme.muted
   },
   tabLabel: {
     color: theme.muted,
@@ -9780,7 +9626,7 @@ const styles = StyleSheet.create({
     textAlign: "center"
   },
   tabLabelActive: {
-    color: theme.primary
+    color: theme.accent, fontWeight: "700"
   },
   tabLabelRow: {
     alignItems: "center",
@@ -9797,7 +9643,7 @@ const styles = StyleSheet.create({
     justifyContent: "center"
   },
   tabBadgeText: {
-    color: theme.surface,
+    color: theme.onPrimary,
     fontSize: 9,
     fontWeight: "900"
   },
@@ -9853,7 +9699,7 @@ const styles = StyleSheet.create({
   },
   houseSelectorBackdrop: {
     alignItems: "center",
-    backgroundColor: "rgba(7, 35, 31, 0.42)",
+    backgroundColor: "rgba(22, 30, 43, 0.42)",
     flex: 1,
     justifyContent: "center",
     padding: 24
@@ -9862,6 +9708,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.surface,
     borderRadius: 22,
     maxWidth: 430,
+    maxHeight: "90%",
     padding: 18,
     width: "100%"
   },
@@ -9914,21 +9761,14 @@ const styles = StyleSheet.create({
     columnGap: 12,
     flexDirection: "row"
   },
-  defaultHouseCheckbox: {
-    alignItems: "center",
-    borderColor: theme.border,
-    borderRadius: 5,
-    borderWidth: 1.5,
-    height: 22,
-    justifyContent: "center",
-    width: 22
-  },
+  defaultHouseCheckbox: { alignItems: "center", height: 44, justifyContent: "center", width: 44 },
+  defaultHouseCheckboxVisual: { alignItems: "center", borderColor: theme.primary, borderRadius: 5, borderWidth: 1.5, height: 22, justifyContent: "center", width: 22 },
   defaultHouseCheckboxChecked: {
     backgroundColor: theme.primary,
     borderColor: theme.primary
   },
   defaultHouseCheckboxMark: {
-    color: theme.surface,
+    color: theme.onPrimary,
     fontSize: 15,
     fontWeight: "900",
     lineHeight: 18
@@ -9942,4 +9782,4 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0
   }
-});
+}));

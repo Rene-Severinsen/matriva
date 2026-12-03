@@ -14,14 +14,15 @@ import { HouseDraftSummary } from "../components/HouseDraftSummary";
 import { HouseOverviewPreview } from "../components/HouseOverviewPreview";
 import { InlineMessage } from "../components/InlineMessage";
 import { useAddressOnboardingPreview } from "../hooks/useAddressOnboardingPreview";
-import { theme } from "../theme";
+import { createThemedStyles } from "../useTheme";
 
 export function AddressOnboardingPreviewScreen() {
+  const { styles, isDark } = useStyles();
   const onboarding = useAddressOnboardingPreview();
 
   return (
     <SafeAreaView style={styles.screen}>
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? "light" : "dark"} />
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
@@ -144,7 +145,7 @@ export function AddressOnboardingPreviewScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(theme => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: theme.background
@@ -216,4 +217,4 @@ const styles = StyleSheet.create({
     fontFamily: "Courier",
     fontSize: 14
   }
-});
+}));

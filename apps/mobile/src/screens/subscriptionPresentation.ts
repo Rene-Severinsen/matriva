@@ -7,8 +7,16 @@ export function subscriptionPresentation(entitlements: Entitlements, now = Date.
   const store = entitlements.source === "billing" || entitlements.source === "subscription";
   const issue = entitlements.status === "billing_issue" || entitlements.status === "grace_period";
   const cancelled = Boolean(store && entitlements.subscription?.autoRenew === false && pro);
+  const renewalAt = store && pro && !issue && entitlements.subscription?.autoRenew === true
+    && entitlements.subscription.renewalDate && Date.parse(entitlements.subscription.renewalDate) > now
+    ? entitlements.subscription.renewalDate : null;
+  const periodEndsAt = complimentary ? entitlements.expiresAt
+    : entitlements.subscription?.currentPeriodEndsAt ?? entitlements.expiresAt;
+  const dateValue = renewalAt ?? periodEndsAt;
+  const dateLabel = complimentary ? "Varighed" : cancelled ? "Opsagt — adgang indtil"
+    : renewalAt ? "Fornyes" : dateValue ? "Adgang indtil" : "Status";
   return {
-    pro, complimentary, store, issue, cancelled,
+    pro, complimentary, store, issue, cancelled, dateValue, dateLabel,
     badge: pro ? complimentary ? "GRATIS PRO" : "PRO AKTIV" : "MATRIVA FREE",
     title: pro ? "Dit hjem. Fuldt overblik." : "Mere plads til dit hjem.",
     description: pro

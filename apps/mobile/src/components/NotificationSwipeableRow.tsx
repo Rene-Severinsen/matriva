@@ -2,7 +2,7 @@ import Swipeable from "react-native-gesture-handler/Swipeable";
 import { useEffect, useRef } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { theme } from "../theme";
+import { createThemedStyles } from "../useTheme";
 
 const DELETE_ACTION_WIDTH = 88;
 const FULL_SWIPE_THRESHOLD = 120;
@@ -30,6 +30,7 @@ export function NotificationSwipeableRow({
   onOpened,
   onDelete
 }: NotificationSwipeableRowProps) {
+  const { styles } = useStyles();
   const swipeableRef = useRef<Swipeable | null>(null);
   const deletingRef = useRef(false);
 
@@ -80,7 +81,7 @@ export function NotificationSwipeableRow({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(theme => StyleSheet.create({
   container: {
     borderRadius: 8,
     overflow: "hidden"
@@ -97,15 +98,15 @@ const styles = StyleSheet.create({
     rowGap: 2
   },
   actionIcon: {
-    color: theme.surface,
+    color: theme.onError,
     fontSize: 20,
     fontWeight: "900",
     lineHeight: 22
   },
   actionLabel: {
-    color: theme.surface,
+    color: theme.onError,
     fontSize: 12,
     fontWeight: "800",
     textAlign: "center"
   }
-});
+}));

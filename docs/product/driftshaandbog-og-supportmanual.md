@@ -1,8 +1,8 @@
 # Matriva – driftshåndbog og supportmanual
 
 **Autoritativ vidensbase til Matrivas AI-supportbot**<br>
-**Version:** 1.1 – repoafstemt udgave<br>
-**Senest kontrolleret:** 22. oktober 2026<br>
+**Version:** 1.6 – lokal udgave til gennemgang<br>
+**Senest kontrolleret:** 3. december 2026<br>
 **Dokumentansvar:** Matriva produkt og support<br>
 **Anvendelse:** Gemini Gem, website-chatbot og intern førstelinjesupport<br>
 **Sprog:** Dansk<br>
@@ -279,8 +279,8 @@ fakta.
    abonnement-/forbrugsvisning, hvis en grænse vises.
 3. Bed ikke brugeren uploade gentagne gange, hvis det er uklart, om filen allerede
    blev gemt. Bed brugeren kontrollere dokumentoversigten først.
-4. Ved gentagen fejl indsamles platform, appversion, filtype (ei sisältöä),
-   ungefärlig filstorlek, tidspunkt og fejltekst.
+4. Ved gentagen fejl indsamles platform, appversion, filtype (uden filindhold),
+   omtrentlig filstørrelse, tidspunkt og fejltekst.
 
 Uploadfejlsøgning må ikke kræve, at brugeren sender dokumentet til botten.
 Opfind ikke konkrete filstørrelser eller typer.
@@ -473,6 +473,44 @@ developer-/adminadgang.
 | Mistanke om uautoriseret adgang | Stop deling af loginoplysninger | Straks til support |
 
 ## 14. Drift, hændelser og statuskommunikation
+
+### Lokal UI-opdatering, 3. december 2026
+
+Følgende er implementeret i den lokale udviklingskode og er ikke en bekræftelse
+af offentlig release eller af funktionerne i brugerens installerede version:
+
+- I den nye lokale mobiludgave hedder startsiden efter login **Overblik**.
+  Før login står **Husets journal** over det store husfoto. På **Mit hus** åbner
+  knappen med de tre prikker handlinger til foto og opdatering af BBR.
+- I **Vedligehold** skifter **Aktive** og **Historik** mellem de to lister.
+  Brug **Periode** til sæsonvalg. En aktiv opgave kan afsluttes direkte fra
+  dens detaljeside med **Markér som udført**.
+- Under **Dokumenter** kan brugeren vælge **Vis alle** ved **Mapper** og
+  **Filtre** ved **Senest tilføjet** for at finde vigtige dokumenter eller
+  dokumenter, der snart udløber.
+- Appen følger telefonens lyse/mørke udseende. Ændringer sker gennem telefonens
+  systemindstillinger, ikke en ny Matriva-indstilling.
+- En opgave bliver i redigering, indtil gemningen er bekræftet. Ved fejl bevares
+  indtastningen med mulighed for at prøve igen. Dokumentfejl vises i formularen.
+- Hvis appen oplyser, at et dokument er gemt, men oversigten ikke kunne opdateres,
+  skal dokumentet ikke uploades igen. Kontrollér oversigten, når forbindelsen
+  er tilbage.
+- Annullering af ændret dokument-/noteindtastning viser et valg mellem at
+  fortsætte redigering og kassere ændringer. Opgaveindtastning beskyttes også ved
+  tilbage-navigation og faneskift. Afsluttes appen af systemet, er der ingen ny
+  garanti om gendannelse af ugemte kladder.
+- En opgaves vejledning åbner under Vedligehold, og Tilbage fører til det
+  oprindelige forløb. Faneskift nulstiller ikke Mit hus.
+- Mere → Hjælp åbner mailklienten med `hej@matriva.dk` som modtager. Brugeren
+  skriver og sender selv beskeden; appen vedhæfter ingen data automatisk.
+- Tekst, trykfelter, kontrast og tilgængelige labels er forbedret. Fysisk kontrol
+  med VoiceOver/TalkBack, tastatur og store tekststørrelser afventer.
+
+Denne lokale manualversion er ikke verificeret som aktiv botviden. Repoet og de
+tilgængelige integrationer angiver ingen skrivbar, identificeret Gemini Gem eller
+website-vidensbase, hvor netop filen kan publiceres og den aktive version aflæses.
+Publicering af denne fil og efterfølgende live bottest skal derfor gennemføres,
+når adgang til den konfigurerede bot er tilgængelig. Ingen parallel botkopi oprettes.
 
 Matrivas dokumenterede arkitektur omfatter en Node.js-baseret API, PostgreSQL,
 Hetzner-hostingretning og privat fillagring via backend. Dette er et overordnet
@@ -722,6 +760,8 @@ Kun en autoriseret dokumentansvarlig må godkende indholdet.
 |---|---|---|---|
 | 1.0 | 22. oktober 2026 | Første fulde udkast fra produktmateriale | Afstemt mod kildekode og projektkilder; offentlig lancering ikke bekræftet |
 | 1.1 | 22. oktober 2026 | Udvidet og afstemt mod Matriva-repo; tilføjet udtømmende supportflows, FAQ, grænser og bottest. Udokumenterede launch-, slette-, delings- og driftsløfter præciseret. | Repoets gældende version |
+| 1.5 | 3. december 2026 | UI-opdatering mod Apples retningslinjer: systemudseende, gemmefejl, ugemte ændringer, vejledningsnavigation og Hjælp. Ingen ændrede priser eller launchløfter. | Implementering bestilt af René; lokal dokumentrevision til gennemgang. Ikke publiceret eller verificeret på aktiv bot |
+| 1.6 | 3. december 2026 | Husets journal. Navigation i Overblik, boligens fotomenu, opgaver og dokumentarkiv. | Lokal udviklingsudgave til gennemgang. Publicering til aktiv bot afventer. |
 
 ## 20. Endelig instruks til AI-supportbotten
 

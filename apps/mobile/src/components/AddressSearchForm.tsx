@@ -7,7 +7,7 @@ import {
   View
 } from "react-native";
 
-import { theme } from "../theme";
+import { createThemedStyles } from "../useTheme";
 
 type AddressSearchFormProps = {
   query: string;
@@ -26,6 +26,7 @@ export function AddressSearchForm({
   onQueryChange,
   onSearch
 }: AddressSearchFormProps) {
+  const { styles, theme } = useStyles();
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>Find adresse</Text>
@@ -69,6 +70,7 @@ export function PrimaryButton({
   disabled,
   onPress
 }: PrimaryButtonProps) {
+  const { styles, theme } = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -80,13 +82,13 @@ export function PrimaryButton({
         disabled ? styles.buttonDisabled : null
       ]}
     >
-      {loading ? <ActivityIndicator color={theme.surface} /> : null}
+      {loading ? <ActivityIndicator color={theme.onPrimary} /> : null}
       <Text style={styles.buttonText}>{label}</Text>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(theme => StyleSheet.create({
   section: {
     rowGap: 12
   },
@@ -124,8 +126,8 @@ const styles = StyleSheet.create({
     opacity: 0.56
   },
   buttonText: {
-    color: theme.surface,
+    color: theme.onPrimary,
     fontSize: 16,
     fontWeight: "700"
   }
-});
+}));

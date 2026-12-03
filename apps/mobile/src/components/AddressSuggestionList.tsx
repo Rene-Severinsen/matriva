@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { type AddressSuggestion } from "@matriva/shared";
 
 import { InlineMessage } from "./InlineMessage";
-import { theme } from "../theme";
+import { createThemedStyles } from "../useTheme";
 
 type AddressSuggestionListProps = {
   hasSearched: boolean;
@@ -20,6 +20,7 @@ export function AddressSuggestionList({
   suggestions,
   onSelect
 }: AddressSuggestionListProps) {
+  const { styles } = useStyles();
   if (isSearching) {
     return <InlineMessage message="Søger efter adresser..." loading />;
   }
@@ -69,7 +70,7 @@ export function AddressSuggestionList({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(theme => StyleSheet.create({
   section: {
     rowGap: 12
   },
@@ -105,4 +106,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 21
   }
-});
+}));

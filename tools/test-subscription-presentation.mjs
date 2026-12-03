@@ -32,3 +32,29 @@ test("grace period retains backend-granted access and warns about payment", () =
   assert.equal(state.pro, true);
   assert.match(state.notice, /betalingen/);
 });
+
+test("an access expiry does not claim renewal without verified renewal data", () => {
+  for (const subscription of [undefined, { autoRenew: null }, { autoRenew: true, renewalDate: null }]) {
+    const state = subscriptionPresentation({ ...paid, subscription }, now);
+    assert.equal(state.dateLabel, "Adgang indtil");
+    assert.equal(state.dateValue, paid.expiresAt);
+  }
+});
+test("renewal and cancellation use the signed store fields", () => {
+  const renewalDate = "2026-10-21T18:00:00Z";
+  assert.equal(subscriptionPresentation({ ...paid, subscription: { autoRenew: true, renewalDate } }, now).dateLabel, "Fornyes");
+  assert.equal(subscriptionPresentation({ ...paid, subscription: { autoRenew: true, renewalDate } }, now).dateValue, renewalDate);
+  const cancelled = subscriptionPresentation({ ...paid, subscription: { autoRenew: false, renewalDate, currentPeriodEndsAt: paid.expiresAt } }, now);
+  assert.equal(cancelled.dateLabel, "Opsagt — adgang indtil");
+  assert.equal(cancelled.dateValue, paid.expiresAt);
+});
+
+test("an old Apple period cannot shorten or renew complimentary access", () => {
+  const state = subscriptionPresentation({ ...paid, source: "complimentary", expiresAt: undefined, subscription: { autoRenew: true, renewalDate: "2026-10-21T18:00:00Z", currentPeriodEndsAt: paid.expiresAt } }, now);
+  assert.equal(state.dateLabel, "Varighed");
+  assert.equal(state.dateValue, undefined);
+});
+test("an old renewal date is not advertised as an upcoming renewal", () => {
+  const state = subscriptionPresentation({ ...paid, subscription: { autoRenew: true, renewalDate: "2026-10-18T18:00:00Z" } }, now);
+  assert.equal(state.dateLabel, "Adgang indtil");
+});

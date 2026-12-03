@@ -2,8 +2,9 @@
 
 The subscription screen uses backend `entitlements.accessPlan` and expiry to
 distinguish Free, active PRO and complimentary PRO. A stored plan assignment or
-an unverified StoreKit callback never grants access. Dates are access-period
-endpoints, not a claim about automatic renewal. Expired cached access is not
+an unverified StoreKit callback never grants access. Dates are access-period endpoints. “Fornyes” is shown only when signed store
+data confirms `autoRenew === true` and supplies a renewal date. Otherwise the
+screen shows “Adgang indtil”; cancellation shows “Opsagt — adgang indtil”. Expired cached access is not
 displayed as active PRO. The server remains responsible for enforcement.
 
 Active store subscribers see their access period, usage and an Apple subscription
@@ -20,8 +21,8 @@ purchase sync response. Purchase and restore results immediately update both the
 screen and the app's shared bootstrap entitlements. Store transactions are still
 sent to the existing authenticated Apple sync endpoint and finished only after
 the backend accepts them. Restoration uses active purchases from the store rather
-than waiting on a possibly stale hook state. Only the configured PRO product is
-synced, oldest first if multiple records are returned.
+than waiting on a possibly stale hook state. Only the configured monthly and yearly PRO products are synced, oldest first
+if multiple records are returned.
 
 ## Data, platform and review impact
 
@@ -39,6 +40,12 @@ Text scales with device accessibility settings. Actions have at least 44-point
 touch targets, button roles, disabled states, readable contrast and wrapping
 layouts. Backend/store failures use readable retry and restoration messages.
 
+The local UI update of 3 December 2026 uses the shared system-driven light/dark
+theme for the subscription presentation. Plan titles wrap at large text sizes,
+and the selected label is at least 11 points. The existing dark hero retains its
+dedicated high-contrast palette. StoreKit and entitlement decisions are unchanged.
+See [the mobile UI contract](mobile-ui.md).
+
 ## Verification
 
 - `node --experimental-strip-types --test tools/test-subscription-presentation.mjs`
@@ -55,3 +62,16 @@ cancel an Apple purchase sheet; return from subscription management; test offlin
 bootstrap/store failures and large text. Confirm that the active account never
 shows a purchase CTA and global limits update after successful verification.
 Review the Android access-only state on device as part of the next Android test.
+
+## Local review and native boundary
+
+Expo Go and Android display backend access without loading expo-iap. Expo Go
+permits reviewing the month/year choices but shows no invented price or purchase
+action; StoreKit requires the existing native iOS build. The native purchase
+implementation remains isolated in `AppleStoreSubscriptionScreen.tsx`. Local
+previews use the real `SubscriptionView` with clearly labelled fixture prices.
+This adds no SDK, permission, tracking, entitlement rule or API response field.
+
+Root commands: `npm run test:subscription-presentation` and
+`npm run preview:subscription`. Native acceptance listed above remains required
+for a release; local signed-JWS tests do not establish an App Store purchase.

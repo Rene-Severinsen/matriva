@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { useEffect, useMemo, useRef } from "react";
 
-import { theme } from "../theme";
+import { createThemedStyles } from "../useTheme";
 
 export type SwipeAction = {
   label: string;
@@ -73,6 +73,7 @@ export function SwipeActionRow({
   disabled = false,
   onOpened
 }: SwipeActionRowProps) {
+  const { styles } = useStyles();
   const translateX = useRef(new Animated.Value(0)).current;
   const startX = useRef(0);
   const gestureAxis = useRef<"horizontal" | "vertical" | null>(null);
@@ -308,7 +309,7 @@ export function SwipeActionRow({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(theme => StyleSheet.create({
   container: {
     borderRadius: 8,
     overflow: "hidden"
@@ -349,15 +350,15 @@ const styles = StyleSheet.create({
     backgroundColor: theme.error
   },
   actionIcon: {
-    color: theme.surface,
+    color: theme.onPrimary,
     fontSize: 20,
     fontWeight: "900",
     lineHeight: 22
   },
   actionLabel: {
-    color: theme.surface,
+    color: theme.onPrimary,
     fontSize: 12,
     fontWeight: "800",
     textAlign: "center"
   }
-});
+}));

@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 
-import { theme } from "../theme";
+import { createThemedStyles } from "../useTheme";
 
 import { type HomeCard } from "@matriva/shared";
 
@@ -15,6 +15,7 @@ export function HomeCardPreviewList({
   metaLabel = "Teknisk skeleton-kort",
   cards
 }: HomeCardPreviewListProps) {
+  const { styles } = useStyles();
   return (
     <View style={styles.cardsSection}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -31,6 +32,7 @@ type HomeCardPreviewProps = {
 };
 
 function HomeCardPreview({ card, metaLabel }: HomeCardPreviewProps) {
+  const { styles } = useStyles();
   return (
     <View style={styles.homeCard}>
       <Text style={styles.cardMeta}>
@@ -43,7 +45,7 @@ function HomeCardPreview({ card, metaLabel }: HomeCardPreviewProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(theme => StyleSheet.create({
   cardsSection: {
     rowGap: 10
   },
@@ -82,4 +84,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 21
   }
-});
+}));

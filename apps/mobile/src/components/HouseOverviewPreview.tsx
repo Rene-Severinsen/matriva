@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 
-import { theme } from "../theme";
+import { createThemedStyles } from "../useTheme";
 
 import {
   type HouseDraftOverviewPreviewCard,
@@ -82,6 +82,7 @@ function getMaintenanceLabels(card: HouseDraftOverviewPreviewCard): string[] {
 }
 
 export function HouseOverviewPreview({ preview }: HouseOverviewPreviewProps) {
+  const { styles } = useStyles();
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -138,7 +139,7 @@ export function HouseOverviewPreview({ preview }: HouseOverviewPreviewProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(theme => StyleSheet.create({
   container: {
     rowGap: 14
   },
@@ -248,4 +249,4 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17
   }
-});
+}));

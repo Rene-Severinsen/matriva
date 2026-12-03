@@ -9,6 +9,27 @@ export type GuidePresentationBlock =
   | { kind: "bullet"; text: string }
   | { kind: "label"; label: string; text: string };
 
+/** Preserve context and result images instead of treating every image as a step. */
+export function guideSectionImages<T extends { placement: string; position: number }>(
+  sections: readonly { id: string; sectionType: string }[], assets: readonly T[]
+): Map<string, T[]> {
+  const result = new Map<string, T[]>();
+  const ofType = (type: string) => sections.find(section => section.sectionType === type);
+  const ordered = (placement: string) => assets.filter(asset => asset.placement === placement).sort((a, b) => a.position - b.position);
+  const attach = (section: { id: string } | undefined, images: T[]) => {
+    if (section && images.length > 0) result.set(section.id, [...(result.get(section.id) ?? []), ...images]);
+  };
+  const steps = sections.filter(section => section.sectionType === "step");
+  const stepImages = ordered("step");
+  // An inline context view follows the first inspection detail. The approved
+  // wet-room series is crack -> shower/corners -> discoloration -> intact result.
+  const instructionImages = [...stepImages.slice(0, 1), ...ordered("inline"), ...stepImages.slice(1)];
+  attach(ofType("preparation") ?? steps[0] ?? sections[0], ordered("before"));
+  instructionImages.forEach((image, index) => attach(steps[Math.min(index, steps.length - 1)] ?? ofType("preparation") ?? sections[0], [image]));
+  attach(ofType("completion_check") ?? sections[sections.length - 1], ordered("after"));
+  return result;
+}
+
 const sectionLabels: Record<string, string> = {
   introduction: "Kort introduktion",
   why_it_matters: "Hvorfor det er vigtigt",
@@ -78,8 +99,12 @@ function listValue(value: unknown) {
 
 export function presentGuideSection(section: GuidePresentationSection): GuidePresentationBlock[] {
   const blocks: GuidePresentationBlock[] = [];
+  // JSONB does not preserve editorial object-key order. Present the action before
+  // its result check regardless of the database's serialization order.
+  const fieldOrder = ["body", "estimatedDurationMinutes", "difficulty", "recommendedPeriods", "items", "instruction", "points", "warnings", "stopConditions", "checklist", "reasons", "check", "suggestedProfessionals"];
+  const rank = (key: string) => { const index = fieldOrder.indexOf(key); return index < 0 ? fieldOrder.length : index; };
 
-  for (const [key, value] of Object.entries(section.content)) {
+  for (const [key, value] of Object.entries(section.content).sort(([left], [right]) => rank(left) - rank(right))) {
     if (hiddenFields.has(key)) continue;
 
     if (listFields.has(key)) {

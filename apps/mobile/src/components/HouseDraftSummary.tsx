@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 
-import { theme } from "../theme";
+import { createThemedStyles } from "../useTheme";
 
 import { type HouseDraft } from "@matriva/shared";
 
@@ -9,6 +9,7 @@ type HouseDraftSummaryProps = {
 };
 
 export function HouseDraftSummary({ houseDraft }: HouseDraftSummaryProps) {
+  const { styles } = useStyles();
   return (
     <View style={styles.summaryPanel}>
       <Text style={styles.previewLabel}>Development preview</Text>
@@ -22,7 +23,7 @@ export function HouseDraftSummary({ houseDraft }: HouseDraftSummaryProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(theme => StyleSheet.create({
   summaryPanel: {
     backgroundColor: theme.surface,
     borderColor: theme.border,
@@ -56,4 +57,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 21
   }
-});
+}));

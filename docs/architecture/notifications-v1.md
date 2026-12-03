@@ -33,4 +33,14 @@ Operational QA is: sign in as an admin, open **Notifications**, search for a tes
 
 ## Device QA boundary
 
+The local UI update of 3 December 2026 preserves swipe and long-press deletion
+and adds an explicit accessibility action for opening/deleting notifications.
+Deletion from that action uses the existing confirmation dialog. The bell's
+accessible label includes the unread count; each notification describes unread
+state in text for assistive technology. Preferences have distinct category and
+channel labels. No delivery, opt-in, permission or backend behavior changed.
+See [the mobile UI contract](mobile-ui.md) for native validation requirements.
+
 Static typecheck and automated domain tests can verify routing, preference contracts and idempotency constraints locally. Real APNs/FCM delivery, OS settings presence, foreground/background presentation and terminated-state taps require an EAS development/preview build on physical iOS and Android devices; Expo Go and simulators are not sufficient evidence of end-to-end remote push delivery.
+
+Mobilens beskedcenter grupperer beskeder efter oprettelsens lokale kalenderdato. Ulæste beskeder har både markering og tydeligere titel.

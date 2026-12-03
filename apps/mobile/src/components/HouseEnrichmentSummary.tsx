@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 
-import { theme } from "../theme";
+import { createThemedStyles } from "../useTheme";
 
 import { type EnrichHouseDraftResponse } from "@matriva/shared";
 
@@ -11,6 +11,7 @@ type HouseEnrichmentSummaryProps = {
 export function HouseEnrichmentSummary({
   response
 }: HouseEnrichmentSummaryProps) {
+  const { styles } = useStyles();
   const { enrichment, profilePreview } = response;
   const warnings =
     enrichment.warningDetails.length > 0
@@ -73,7 +74,7 @@ export function HouseEnrichmentSummary({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(theme => StyleSheet.create({
   panel: {
     backgroundColor: theme.surface,
     borderColor: theme.border,
@@ -120,4 +121,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 21
   }
-});
+}));

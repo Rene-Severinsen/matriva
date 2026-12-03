@@ -1,6 +1,6 @@
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
-import { theme } from "../theme";
+import { createThemedStyles } from "../useTheme";
 
 type InlineMessageProps = {
   title?: string;
@@ -15,6 +15,7 @@ export function InlineMessage({
   tone = "neutral",
   loading = false
 }: InlineMessageProps) {
+  const { theme, styles } = useStyles();
   const isError = tone === "error";
 
   return (
@@ -33,7 +34,7 @@ export function InlineMessage({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(theme => StyleSheet.create({
   panel: {
     borderColor: theme.border,
     borderRadius: 8,
@@ -67,4 +68,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 21
   }
-});
+}));

@@ -1,7 +1,7 @@
 # Matriva – driftshåndbog og supportmanual
 
 **Autoritativ vidensbase til Matrivas AI-supportbot**<br>
-**Version:** 1.6 – lokal udgave til gennemgang<br>
+**Version:** 1.7 – lokal udgave til gennemgang<br>
 **Senest kontrolleret:** 3. december 2026<br>
 **Dokumentansvar:** Matriva produkt og support<br>
 **Anvendelse:** Gemini Gem, website-chatbot og intern førstelinjesupport<br>
@@ -256,6 +256,27 @@ sikkerhedsrisiko henvises til fagperson.
 Botten må ikke påstå, at generativ AI personligt har inspiceret eller vurderet
 brugerens hus. Kildegrundlaget beskriver anbefalingsregler, ikke individuel
 fysisk vurdering.
+
+### Vejledninger og kontrolpunkter
+
+Vejledningernes tekst skal stemme med kendte registrerede husoplysninger.
+Et generelt eftersyn af varmeinstallationen må ikke forudsætte centralvarme.
+Primær og supplerende varme er forskellige oplysninger; eksempelvis kan et
+fyr og en supplerende varmepumpe begge være relevante. En generisk tekst i
+biblioteket er ikke i sig selv bevis for, at installationen er registreret på
+brugerens bolig.
+
+BBR kan oplyse varmeinstallation, opvarmningsmiddel, tag-/ydervægsmateriale
+og tegn på kælder eller vådrum. Oplysningerne fastslår ikke nødvendigvis
+produktmodel, servicehistorik, varmepumpetype, facadens overfladebehandling,
+konkrete mørtelfuger, radiatorer eller den aktuelle tilstand. Generelle
+kontrolpunkter må derfor stadig henvise til den konkrete model og synlige
+forhold.
+
+Hvis en vejledning modsiger en kendt husoplysning, skal support have
+vejledningens titel, det modstridende felt og appversionen. Botten må ikke
+forklare modstriden som korrekt eller påstå at have kontrolleret boligen.
+En rettelse i lokale kladder er ikke dokumentation for en udgivet rettelse.
 
 ## 8. Dokumenter og billeder
 
@@ -762,6 +783,7 @@ Kun en autoriseret dokumentansvarlig må godkende indholdet.
 | 1.1 | 22. oktober 2026 | Udvidet og afstemt mod Matriva-repo; tilføjet udtømmende supportflows, FAQ, grænser og bottest. Udokumenterede launch-, slette-, delings- og driftsløfter præciseret. | Repoets gældende version |
 | 1.5 | 3. december 2026 | UI-opdatering mod Apples retningslinjer: systemudseende, gemmefejl, ugemte ændringer, vejledningsnavigation og Hjælp. Ingen ændrede priser eller launchløfter. | Implementering bestilt af René; lokal dokumentrevision til gennemgang. Ikke publiceret eller verificeret på aktiv bot |
 | 1.6 | 3. december 2026 | Husets journal. Navigation i Overblik, boligens fotomenu, opgaver og dokumentarkiv. | Lokal udviklingsudgave til gennemgang. Publicering til aktiv bot afventer. |
+| 1.7 | 3. december 2026 | Kendte BBR-forhold styrer vejledningernes ordlyd; primær og supplerende varme holdes adskilt. | Lokal gennemgang af 51 vejledninger; botpublicering og aktiv kildeverifikation afventer |
 
 ## 20. Endelig instruks til AI-supportbotten
 

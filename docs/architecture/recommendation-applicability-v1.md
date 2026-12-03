@@ -29,6 +29,35 @@ Structured knowledge is stored on the house in `house_facts` and `house_componen
 
 BBR is an applicability input, not a canonical content author. Current V1 derives heating facts/components from the existing normalized BBR mapping and uses known building/material/basement/wetroom signals where available. No AI or manual-scanning pipeline is part of V1.
 
+## BBR heating derivation and guide wording
+
+`deriveBbrHeatingFacts()` in [bbr-heating-facts.ts](../../apps/api/src/bbr-heating-facts.ts)
+interprets installation, fuel and supplementary heating separately. A supplementary
+heat pump must not replace the primary heating type or remove the primary boiler/
+district-heating component. Positive supplementary evidence is retained even when
+the primary installation is unknown. Unspecified supplementary data is not absence.
+
+Installation 7 supplies `electric_heating`; installations 2/6 supply
+`central_heating_source` for the seasonal central-heating guide. Installation 3 is
+an oven with a chimney, not central heating. A heat pump alone does not establish
+water-based distribution; `central_heating` remains unknown for installation 5.
+BBR code 99 (heating registered on units) does not identify a building heating type.
+Explicit user facts/components keep their existing precedence during synchronization.
+
+The general `heating_system_service` guide covers the registered heating system
+without narrowing its prose to central heating. Generic library text must not claim
+that a specific installation is registered for the reader. Roof/facade material
+codes do not by themselves establish surface treatment, exposed mortar joints,
+product model, service history or present condition. Material-neutral visual checks
+remain generic. The approved workbook rules and housing gates are unchanged.
+
+No wire schema, native permission, SDK, tracking, personal-data category or retention
+rule changes. The existing house-scoped API and user-override boundary still apply.
+Heating components are derived through the existing synchronization on subsequent
+house-fact/catalog reads; no database migration or bulk data update is required.
+Local draft changes require review before publication; QA/production have not been
+changed by this work. iOS and Android receive the same existing API shape and text.
+
 ## Progressive profiling
 
 Enrichment is contextual and optional. The app can ask for one relevant fact/component when a recommendation is opened; the user may skip it and continue. Answers are written to the house/component endpoint and reused by later recommendation evaluations. Producer, model and installation-year values fit the same fact/component model and can later be populated by manual or AI enrichment without changing the schema.

@@ -105,6 +105,7 @@ import {
   type MaintenanceCatalogPeriod
 } from "./maintenance-catalog.ts";
 import { deriveMaintenanceHousingType } from "./maintenance-housing-type.ts";
+import { deriveBbrHeatingFacts } from "./bbr-heating-facts.ts";
 import { ensurePermanentSuperAdminRoleForUser } from "./admin.ts";
 import { maintenanceDeadlineNotificationType, notificationDeduplicationKey, notificationDeepLink } from "./notification-domain.ts";
 
@@ -1326,15 +1327,9 @@ async function syncHouseFactsFromBbr(houseId: string): Promise<NormalizedHouseDa
   const installationCode = heating?.installation?.code ?? null;
   const sourceCode = heating?.source?.code ?? null;
   const supplementaryCode = heating?.supplementary?.code ?? null;
-  let heatingType: string | null = null;
-
-  if (installationCode === "5" || supplementaryCode === "1") heatingType = "heat_pump";
-  else if (installationCode === "1") heatingType = "district_heating";
-  else if (installationCode === "2" && sourceCode === "7") heatingType = "gas_boiler";
-  else if (installationCode === "2" && sourceCode === "3") heatingType = "oil_boiler";
-  else if (["2", "3", "6"].includes(installationCode ?? "")) heatingType = "central_heating";
-  else if (installationCode === "7") heatingType = "electric_heating";
-  else if (installationCode === "9") heatingType = "none";
+  const { heatingType, components: heatingComponents } = deriveBbrHeatingFacts(
+    installationCode, sourceCode, supplementaryCode
+  );
 
   const facts: Array<[string, unknown]> = [
     ["bbr.heating.installation_code", installationCode],
@@ -1356,32 +1351,7 @@ async function syncHouseFactsFromBbr(houseId: string): Promise<NormalizedHouseDa
     );
   }
 
-  const typeToComponent: Record<string, string> = {
-    heat_pump: "heat_pump",
-    district_heating: "district_heating",
-    gas_boiler: "gas_boiler",
-    oil_boiler: "oil_boiler",
-    central_heating: "central_heating"
-  };
-  const components: Array<[string, "present" | "absent"]> = [];
-  if (heatingType) {
-    components.push(["heating_system", heatingType === "none" ? "absent" : "present"]);
-    for (const key of Object.values(typeToComponent)) {
-      if (key === "central_heating") continue;
-      components.push([key, typeToComponent[heatingType] === key ? "present" : "absent"]);
-    }
-    components.push([
-      "central_heating",
-      ["district_heating", "gas_boiler", "oil_boiler", "central_heating"].includes(heatingType)
-        ? "present"
-        : "absent"
-    ]);
-    if (installationCode === "3" || ["2", "5"].includes(supplementaryCode ?? "")) {
-      components.push(["chimney", "present"]);
-    }
-    if (supplementaryCode === "2") components.push(["wood_stove", "present"]);
-    if (supplementaryCode === "5") components.push(["fireplace", "present"]);
-  }
+  const components: Array<[string, "present" | "absent" | "unknown"]> = Object.entries(heatingComponents);
   if (primary) {
     components.push(["roof", "present"], ["facade", "present"]);
     const basementAreas = buildings.flatMap((building) =>

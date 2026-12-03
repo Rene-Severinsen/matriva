@@ -11,10 +11,58 @@ import {
   maintenanceCatalogItems
 } from "../apps/api/src/maintenance-catalog.ts";
 import { deriveMaintenanceHousingType } from "../apps/api/src/maintenance-housing-type.ts";
+import { deriveBbrHeatingFacts } from "../apps/api/src/bbr-heating-facts.ts";
 import { maintenanceRecommendationRules } from "../apps/api/src/generated/maintenance-recommendation-rules.ts";
 import { guideContentSeeds } from "../apps/api/src/guide-content.ts";
 
 const emptyState = { components: {}, facts: {} };
+
+test("BBR primary heating and supplementary heat pump retain both applicable guides", () => {
+  for (const [installation, fuel, expectedType, primaryComponent] of [
+    ["1", null, "district_heating", "district_heating"],
+    ["2", "7", "gas_boiler", "gas_boiler"],
+    ["2", "3", "oil_boiler", "oil_boiler"]
+  ]) {
+    const derived = deriveBbrHeatingFacts(installation, fuel, "1");
+    assert.equal(derived.heatingType, expectedType);
+    assert.equal(derived.components[primaryComponent], "present");
+    assert.equal(derived.components.heat_pump, "present");
+    const state = { components: derived.components, facts: {} };
+    for (const componentKey of [primaryComponent, "heat_pump", "heating_system"]) {
+      assert.equal(evaluateMaintenanceApplicability({ type: "REQUIRES_COMPONENT", componentKey }, state).eligible, true);
+    }
+  }
+});
+
+test("BBR installation codes supply electric and central heating guide dependencies", () => {
+  const electric = deriveBbrHeatingFacts("7", "1", "90");
+  assert.equal(electric.heatingType, "electric_heating");
+  assert.equal(electric.components.electric_heating, "present");
+  assert.equal(electric.components.central_heating, "absent");
+  for (const installation of ["2", "6"]) {
+    assert.equal(deriveBbrHeatingFacts(installation, "4", "90").components.central_heating_source, "present");
+  }
+  for (const installation of ["1", "3", "5", "7", "8", "9"]) {
+    assert.equal(deriveBbrHeatingFacts(installation, null, "90").components.central_heating_source, "absent");
+  }
+  const stove = deriveBbrHeatingFacts("3", "4", "90");
+  assert.equal(stove.heatingType, null);
+  assert.equal(stove.components.central_heating, "absent");
+  assert.equal(stove.components.chimney, "present");
+});
+
+test("missing BBR data and heat pump subtype do not invent facts or remove supplementary heating", () => {
+  assert.deepEqual(deriveBbrHeatingFacts(null, null, null), { heatingType: null, components: {} });
+  assert.deepEqual(deriveBbrHeatingFacts("99", "7", "0"), { heatingType: null, components: {} });
+  assert.equal(deriveBbrHeatingFacts("5", "1", "90").components.central_heating, "unknown");
+  assert.equal(deriveBbrHeatingFacts("2", null, "0").components.gas_boiler, "unknown");
+  assert.equal(deriveBbrHeatingFacts("2", "7", "0").components.heat_pump, undefined);
+  assert.equal(deriveBbrHeatingFacts(null, null, "1").components.heat_pump, "present");
+  assert.equal(deriveBbrHeatingFacts(null, null, "7").components.electric_heating, "present");
+  assert.equal(deriveBbrHeatingFacts(null, null, "2").components.wood_stove, "present");
+  assert.equal(deriveBbrHeatingFacts(null, null, "5").components.fireplace, "present");
+  assert.equal(deriveBbrHeatingFacts("9", null, "1").components.heating_system, "present");
+});
 
 test("V1 catalog contains 50 unique canonical recommendations", () => {
   assert.equal(maintenanceCatalogItems.length, 50);

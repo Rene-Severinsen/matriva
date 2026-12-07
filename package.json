@@ -85,6 +85,8 @@
     "build:website": "npm run build -w @matriva/website",
     "test:subscription-presentation": "node --experimental-strip-types --test tools/test-subscription-presentation.mjs",
     "preview:subscription": "node tools/preview-subscription.mjs",
+    "test:apple-billing-timeline": "npm run build:packages && node --experimental-strip-types --test tools/test-apple-billing-timeline.mjs",
+    "test:apple-notification-history": "npm run build:packages && node --experimental-strip-types --test tools/test-apple-notification-history.mjs",
     "bundle:mobile:ios": "npm exec -w @matriva/mobile -- expo export --platform ios --output-dir /private/tmp/matriva-dev-bundle-ios",
     "bundle:mobile:android": "npm exec -w @matriva/mobile -- expo export --platform android --output-dir /private/tmp/matriva-dev-bundle-android",
     "test:guide-presentation": "node --experimental-strip-types --test tools/test-guide-presentation.mjs",

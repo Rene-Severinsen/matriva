@@ -573,6 +573,7 @@ export type MatrivaAdminApiClient = Pick<
     days?: number;
     onlyFailures?: boolean;
     includeRaw?: boolean;
+    cursor?: string;
     signal?: AbortSignal;
   }) => Promise<AdminAppleNotificationHistoryResponse>;
   getAdminNotificationDevices: (userId: string, input?: { signal?: AbortSignal }) => Promise<AdminNotificationDevicesResponse>;
@@ -728,6 +729,7 @@ export function createMatrivaAdminApiClient(
         includeRaw: String(input.includeRaw ?? false)
       });
       if (input.transactionId) params.set("transactionId", input.transactionId);
+      if (input.cursor) params.set("cursor", input.cursor);
       const response = await fetcher(`${normalizedBaseUrl}/v1/admin/users/${encodeURIComponent(userId)}/apple-notification-history?${params}`, { headers: authHeaders(), ...(input.signal ? { signal: input.signal } : {}) });
       return adminAppleNotificationHistoryResponseSchema.parse(await parseApiResponse(response, "Apples leveringshistorik kunne ikke indlæses."));
     },

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MatrivaAdminApiClient } from "@matriva/api-client";
 import type { AdminAppleNotificationHistoryResponse, AdminBillingAudit, AdminBillingEventDetail, Entitlements } from "@matriva/shared";
 
@@ -77,6 +77,12 @@ export function BillingAuditPanel({ billing, entitlements, client, userId }: {
   const [historyBusy, setHistoryBusy] = useState(false);
   const [historyFailuresOnly, setHistoryFailuresOnly] = useState(false);
   const [historyRaw, setHistoryRaw] = useState(false);
+  const historyRequest = useRef(0);
+  useEffect(() => {
+    historyRequest.current += 1;
+    setHistory(null); setHistoryBusy(false); setMessage(null);
+    return () => { historyRequest.current += 1; };
+  }, [userId, historyFailuresOnly, historyRaw, billing?.subscriptions[0]?.originalTransactionId, billing?.subscriptions[0]?.environment]);
   useEffect(() => { setEvents(billing?.events ?? []); setNextBeforeId(billing?.nextBeforeId ?? null); setSelected(null); }, [billing, userId]);
   useEffect(() => {
     if (!selected) return;
@@ -105,12 +111,14 @@ export function BillingAuditPanel({ billing, entitlements, client, userId }: {
     } catch (error) { setMessage(error instanceof Error ? error.message : "Flere hændelser kunne ikke indlæses."); }
     finally { setLoadingMore(false); }
   }
-  async function loadAppleHistory() {
+  async function loadAppleHistory(more = false) {
+    const requestId = ++historyRequest.current;
     setHistoryBusy(true); setMessage(null);
     try {
-      setHistory(await client.getAdminAppleNotificationHistory(userId, { environment: subscription?.environment === "production" ? "production" : "sandbox", ...(subscription?.originalTransactionId ? { transactionId: subscription.originalTransactionId } : {}), onlyFailures: historyFailuresOnly, includeRaw: historyRaw }));
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Apples leveringshistorik kunne ikke indlæses."); }
-    finally { setHistoryBusy(false); }
+      const page = await client.getAdminAppleNotificationHistory(userId, { environment: subscription?.environment === "production" ? "production" : "sandbox", ...(subscription?.originalTransactionId ? { transactionId: subscription.originalTransactionId } : {}), onlyFailures: historyFailuresOnly, includeRaw: historyRaw, ...(more && history?.nextCursor ? { cursor: history.nextCursor } : {}) });
+      if (requestId === historyRequest.current) setHistory(current => more && current ? { ...page, records: [...current.records, ...page.records] } : page);
+    } catch (error) { if (requestId === historyRequest.current) setMessage(error instanceof Error ? error.message : "Apples leveringshistorik kunne ikke indlæses."); }
+    finally { if (requestId === historyRequest.current) setHistoryBusy(false); }
   }
   async function copyText(value: string, action: "copy_raw" | "copy_decoded") {
     if (!selected) return;
@@ -165,17 +173,18 @@ export function BillingAuditPanel({ billing, entitlements, client, userId }: {
     </li>)}</ol> : <p>Ingen hændelser for det valgte filter.</p>}
     {nextBeforeId ? <button type="button" className="secondary-action" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Indlæser..." : "Indlæs ældre hændelser"}</button> : null}
     <div className="apple-history-panel">
-      <div className="billing-timeline-heading"><div><h4>Apples leveringshistorik</h4><p>Apples egen historik viser, om Apple forsøgte at sende en servernotifikation til QA. Det er separat fra, om QA modtog og behandlede den.</p></div><button type="button" disabled={historyBusy} onClick={() => void loadAppleHistory()}>{historyBusy ? "Henter..." : "Hent fra Apple"}</button></div>
+      <div className="billing-timeline-heading"><div><h4>Apples leveringshistorik</h4><p>Apples egen historik viser, om Apple forsøgte at sende en servernotifikation til Matriva. Det er separat fra, om backend modtog og behandlede den.</p></div><button type="button" disabled={historyBusy} onClick={() => void loadAppleHistory()}>{historyBusy ? "Henter..." : "Hent fra Apple"}</button></div>
       <div className="apple-history-options"><label><input type="checkbox" checked={historyFailuresOnly} onChange={event => setHistoryFailuresOnly(event.target.checked)} /> Kun leveringsfejl</label><label><input type="checkbox" checked={historyRaw} onChange={event => setHistoryRaw(event.target.checked)} /> Medtag rå signerede payloads</label></div>
-      {history && !history.configured ? <p className="billing-error">Apple API-nøglerne er ikke konfigureret på denne backend. Hændelsesloggen ovenfor kan stadig vise det, QA selv har modtaget.</p> : null}
+      {history && !history.configured ? <p className="billing-error">Apple API-nøglerne er ikke konfigureret på denne backend. Hændelsesloggen ovenfor kan stadig vise det, backend selv har modtaget.</p> : null}
       {history?.configured ? <>
-        <p className="apple-history-meta">Apple {environment(history.environment)} · {history.records.length} registreringer · kontrolleret {date(history.checkedAt)}{history.hasMore ? " · flere registreringer findes" : ""}</p>
+        <p className="apple-history-meta">Apple {environment(history.environment)} · {history.records.length} registreringer · periode {date(history.startDate)} – {date(history.endDate)} · kontrolleret {date(history.checkedAt)}{history.hasMore ? " · flere registreringer findes" : ""}</p>
         {history.records.length ? <ol className="apple-history-list">{history.records.map((record, index) => <li key={`${record.notificationUUID ?? "record"}-${index}`}>
           <div className="billing-timeline-title"><strong>{eventNames[record.notificationType ?? ""] ?? record.notificationType ?? "Apple-notifikation"}{record.subtype ? ` · ${record.subtype}` : ""}</strong><span className={`billing-result billing-result-${record.deliveryStatus}`}>{deliveryResults[record.deliveryStatus]}</span></div>
           <div className="billing-timeline-meta"><span>Apple: {date(record.signedDate)}</span><span>Leveringsresultat: {record.firstSendAttemptResult ?? "Ikke leveret af Apple"}</span><span>Transaction ID: {record.transactionId ?? "Ikke registreret"}</span><span>Notification UUID: {record.notificationUUID ?? "Ikke registreret"}</span></div>
           <div className="billing-timeline-meta"><span>Produkt: {record.productId ?? "Ikke registreret"}</span><span>Udløber: {date(record.expiresDate)}</span><span>Rå payload: {record.signedPayload ? "inkluderet" : "skjult"}</span></div>
           {record.signedPayload ? <details><summary>Vis rå signerede payload</summary><textarea readOnly value={record.signedPayload} aria-label="Apple notification history signed payload" /></details> : null}
         </li>)}</ol> : <p>Apple har ingen leveringshistorik for de valgte kriterier.</p>}
+        {history.nextCursor ? <button type="button" className="secondary-action" disabled={historyBusy} onClick={() => void loadAppleHistory(true)}>{historyBusy ? "Henter…" : "Indlæs mere fra Apple"}</button> : null}
       </> : null}
     </div>
     {message ? <p role="status" className="state-message">{message}</p> : null}

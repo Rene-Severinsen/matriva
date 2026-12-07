@@ -1241,7 +1241,7 @@ const server = createServer((request, response) => {
   if (request.method === "GET" && adminAppleNotificationHistoryMatch) {
     void (async () => {
       try {
-        await requireAdminUser(getBearerToken(request));
+        const admin = await requireAdminUser(getBearerToken(request));
         const params = new URL(request.url!, "http://localhost").searchParams;
         const days = params.get("days");
         const result = await getAdminAppleNotificationHistory(decodeURIComponent(adminAppleNotificationHistoryMatch[1]!), {
@@ -1249,8 +1249,9 @@ const server = createServer((request, response) => {
           transactionId: params.get("transactionId") ?? undefined,
           days: days ? Number(days) : 30,
           onlyFailures: params.get("onlyFailures") === "true",
-          includeRaw: params.get("includeRaw") === "true"
-        });
+          includeRaw: params.get("includeRaw") === "true",
+          cursor: params.get("cursor") ?? undefined
+        }, admin.userId);
         response.setHeader("cache-control", "private, no-store");
         writeJson(response, 200, result);
       } catch (error) { writeUnknownApiError(response, error); }

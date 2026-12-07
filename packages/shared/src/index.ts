@@ -4344,7 +4344,8 @@ export const adminAppleNotificationHistoryRequestSchema = z.object({
   transactionId: z.string().trim().min(1).max(64).optional(),
   days: z.number().int().min(1).max(30).default(30),
   onlyFailures: z.boolean().default(false),
-  includeRaw: z.boolean().default(false)
+  includeRaw: z.boolean().default(false),
+  cursor: z.string().min(1).max(8192).optional()
 });
 export type AdminAppleNotificationHistoryRequest = z.infer<typeof adminAppleNotificationHistoryRequestSchema>;
 
@@ -4371,6 +4372,7 @@ export const adminAppleNotificationHistoryResponseSchema = z.object({
   startDate: z.string().datetime(),
   endDate: z.string().datetime(),
   hasMore: z.boolean(),
+  nextCursor: z.string().nullable().optional().default(null),
   records: z.array(adminAppleNotificationHistoryRecordSchema),
   checkedAt: z.string().datetime()
 });

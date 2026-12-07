@@ -5,9 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { assertSafeSmokeDatabase } from "./smoke-database.mjs";
 
 test("verified Apple evidence updates entitlement and supports a complete admin timeline", async () => {
   assert.ok(process.env.DATABASE_URL, "Set DATABASE_URL to an isolated or confirmed local DEV database");
+  assertSafeSmokeDatabase(process.env.DATABASE_URL);
   const directory = await mkdtemp(join(tmpdir(), "matriva-billing-test-"));
   const keyPath = join(directory, "test-key.pem");
   const certPath = join(directory, "test-cert.pem");
@@ -24,12 +26,14 @@ test("verified Apple evidence updates entitlement and supports a complete admin 
     const signer = createSign("SHA256"); signer.update(`${head}.${body}`); signer.end();
     return `${head}.${body}.${signer.sign({ key, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
   };
-  const { pool, createSessionForUser } = await import("../apps/api/src/db.ts");
+  const { pool, createSessionForUser, getEntitlementsForUser } = await import("../apps/api/src/db.ts");
   const { processApplePurchaseSync, processAppleNotification } = await import("../apps/api/src/billing-apple-flow.ts");
   const { getAdminBillingAudit, getAdminBillingEventDetail, auditAdminBillingPayloadAction } = await import("../apps/api/src/admin-billing.ts");
   const suffix = randomUUID().replaceAll("-", "").slice(0, 20);
   const userId = `usr_billtest_${suffix}`;
   const otherUserId = `usr_billother_${suffix}`;
+  const yearlyUserId = `usr_billyearly_${suffix}`;
+  const yearlyEventIds = [`yearly-purchase-${suffix}`, `yearly-cancel-${suffix}`, `yearly-renew-${suffix}`, `yearly-expire-${suffix}`];
   const originalTransactionId = `test-original-${suffix}`;
   const transactionId = `test-transaction-${suffix}`;
   const purchaseEventId = `test-purchase-${suffix}`;
@@ -54,6 +58,7 @@ test("verified Apple evidence updates entitlement and supports a complete admin 
   try {
     await pool.query("insert into users (id, email) values ($1, $2), ($3, $4)",
       [userId, `${suffix}@billing-test.invalid`, otherUserId, `${suffix}-other@billing-test.invalid`]);
+    await pool.query("insert into users(id,email) values($1,$2)", [yearlyUserId, `${suffix}-yearly@billing-test.invalid`]);
     const { requireAdminUser } = await import("../apps/api/src/admin.ts");
     const nonAdminSession = await createSessionForUser(otherUserId);
     await assert.rejects(requireAdminUser(nonAdminSession.accessToken), { code: "admin_forbidden" },
@@ -62,6 +67,32 @@ test("verified Apple evidence updates entitlement and supports a complete admin 
     const yearly = signed({ transactionId: `test-yearly-${suffix}`, originalTransactionId: `test-yearly-${suffix}`,
       productId: "matriva.pro.yearly", bundleId: "dk.matriva.app", environment: "Sandbox" });
     assert.equal(verifiedAppleTransactionFromJws(yearly).productId, "matriva.pro.yearly");
+    const yearEnd = now + 365 * 86_400_000;
+    const yearlyTxn = signed({ transactionId: `yearly-txn-${suffix}`, originalTransactionId: `yearly-original-${suffix}`,
+      productId: "matriva.pro.yearly", bundleId: "dk.matriva.app", environment: "Sandbox", purchaseDate: now, expiresDate: yearEnd, signedDate: now });
+    const yearlyPurchase = await processApplePurchaseSync(yearlyUserId, yearlyTxn, yearlyEventIds[0]);
+    assert.equal(yearlyPurchase.entitlement.accessPlan, "pro");
+    assert.equal((await processApplePurchaseSync(yearlyUserId, yearlyTxn, yearlyEventIds[0])).duplicate, true);
+    const yearlyRenewal = signed({ originalTransactionId: `yearly-original-${suffix}`, environment: "Sandbox", productId: "matriva.pro.yearly", autoRenewStatus: 0 });
+    await processAppleNotification(signed({ notificationUUID: yearlyEventIds[1], notificationType: "DID_CHANGE_RENEWAL_STATUS", subtype: "AUTO_RENEW_DISABLED", signedDate: now + 100,
+      data: { signedTransactionInfo: yearlyTxn, signedRenewalInfo: yearlyRenewal } }));
+    const yearlyAudit = await getAdminBillingAudit(yearlyUserId);
+    assert.equal(yearlyAudit.subscriptions[0].productId, "matriva.pro.yearly");
+    assert.equal(yearlyAudit.subscriptions[0].periodEndsAt, new Date(yearEnd).toISOString());
+    assert.equal(yearlyAudit.subscriptions[0].autoRenew, false);
+    assert.equal(yearlyAudit.subscriptions[0].status, "active");
+    assert.equal((await getEntitlementsForUser(yearlyUserId)).accessPlan,"pro");
+    const yearlyNext = signed({ transactionId: `yearly-renewed-${suffix}`, originalTransactionId: `yearly-original-${suffix}`,
+      productId: "matriva.pro.yearly", bundleId: "dk.matriva.app", environment: "Sandbox", purchaseDate: now + 200, expiresDate: yearEnd + 365 * 86_400_000, signedDate: now + 200 });
+    await processAppleNotification(signed({ notificationUUID: yearlyEventIds[2], notificationType: "DID_RENEW", signedDate: now + 200, data: { signedTransactionInfo: yearlyNext } }));
+    assert.equal((await getAdminBillingAudit(yearlyUserId)).subscriptions[0].periodEndsAt, new Date(yearEnd + 365 * 86_400_000).toISOString());
+    const yearlyExpired = signed({ transactionId: `yearly-renewed-${suffix}`, originalTransactionId: `yearly-original-${suffix}`,
+      productId: "matriva.pro.yearly", bundleId: "dk.matriva.app", environment: "Sandbox", expiresDate: now - 1, signedDate: now + 300 });
+    const yearlyExpiredResult = await processAppleNotification(signed({ notificationUUID: yearlyEventIds[3], notificationType: "EXPIRED", signedDate: now + 300, data: { signedTransactionInfo: yearlyExpired } }));
+    assert.equal(yearlyExpiredResult.accepted, true);
+    const yearlyExpiredAudit = await getAdminBillingAudit(yearlyUserId);
+    assert.equal(yearlyExpiredAudit.subscriptions[0].status, "expired");
+    assert.equal((await getEntitlementsForUser(yearlyUserId)).accessPlan,"free");
     const production = signed({ transactionId: `test-production-${suffix}`, originalTransactionId: `test-production-${suffix}`,
       productId: "matriva.pro.monthly", bundleId: "dk.matriva.app", environment: "Production" });
     assert.equal(verifiedAppleTransactionFromJws(production).environment, "production");
@@ -95,6 +126,27 @@ test("verified Apple evidence updates entitlement and supports a complete admin 
       subtype: "AUTO_RENEW_DISABLED", signedDate: now + 1000,
       data: { signedTransactionInfo: txn, signedRenewalInfo: renewal } });
     assert.deepEqual(await processAppleNotification(notification), { accepted: true, duplicate: false });
+    // Exercise history ownership and raw-access audit against the real local schema.
+    const originalFetch = globalThis.fetch;
+    const originalHistoryEnv = Object.fromEntries(["MATRIVA_APPLE_PRIVATE_KEY", "MATRIVA_APPLE_ISSUER_ID", "MATRIVA_APPLE_KEY_ID"].map(name => [name, process.env[name]]));
+    process.env.MATRIVA_APPLE_PRIVATE_KEY = key;
+    process.env.MATRIVA_APPLE_ISSUER_ID = "synthetic-history-issuer";
+    process.env.MATRIVA_APPLE_KEY_ID = "synthetic-history-key";
+    let historyCalls = 0;
+    try {
+      globalThis.fetch = async () => { historyCalls += 1; return new Response(JSON.stringify({ hasMore: false, notificationHistory: [{ signedPayload: notification, firstSendAttemptResult: "SUCCESS" }] })); };
+      const { getAdminAppleNotificationHistory } = await import("../apps/api/src/apple-notification-history.ts");
+      const history = await getAdminAppleNotificationHistory(userId, { environment: "sandbox", transactionId: originalTransactionId, includeRaw: true }, userId);
+      assert.equal(history.records[0].signedPayload, notification);
+      const historyAudit = await pool.query("select actor_user_id,target_user_id,environment,original_transaction_id,billing_event_id from billing_payload_access_audit where access_source='apple_history' and target_user_id=$1",[userId]);
+      assert.deepEqual(historyAudit.rows, [{ actor_user_id: userId, target_user_id: userId, environment: "sandbox", original_transaction_id: originalTransactionId, billing_event_id: null }]);
+      await assert.rejects(getAdminAppleNotificationHistory(otherUserId, { environment: "sandbox", transactionId: originalTransactionId }, userId), { code: "apple_notification_history_transaction_not_found" });
+      await assert.rejects(getAdminAppleNotificationHistory(userId, { environment: "production", transactionId: originalTransactionId }, userId), { code: "apple_notification_history_transaction_not_found" });
+      assert.equal(historyCalls, 1);
+    } finally {
+      globalThis.fetch = originalFetch;
+      for (const [name,value] of Object.entries(originalHistoryEnv)) if(value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
     const activeAudit = await getAdminBillingAudit(userId);
     assert.equal(activeAudit.subscriptions[0].autoRenew, false);
     assert.equal(activeAudit.subscriptions[0].status, "active");
@@ -122,7 +174,6 @@ test("verified Apple evidence updates entitlement and supports a complete admin 
       signedDate: now + 1100, data: { signedTransactionInfo: graceTxn, signedRenewalInfo: graceRenewal } });
     assert.equal((await processAppleNotification(grace)).accepted, true);
     assert.equal((await getAdminBillingAudit(userId)).subscriptions[0].status, "grace_period");
-    const { getEntitlementsForUser } = await import("../apps/api/src/db.ts");
     assert.equal((await getEntitlementsForUser(userId)).accessPlan, "pro", "Grace-period access must survive the preceding transaction expiration");
     const recoveredTxn = signed({ transactionId: `test-recovered-${suffix}`, originalTransactionId,
       productId: "matriva.pro.monthly", bundleId: "dk.matriva.app", environment: "Sandbox",
@@ -183,9 +234,9 @@ test("verified Apple evidence updates entitlement and supports a complete admin 
       "A complimentary grant must not be presented as an Apple purchase");
   } finally {
     await pool.query("delete from billing_events where provider_event_id = any($1::text[])",
-      [[purchaseEventId, renewalEventId, graceEventId, recoveryEventId, expiredEventId, refundEventId,
+      [[...yearlyEventIds, purchaseEventId, renewalEventId, graceEventId, recoveryEventId, expiredEventId, refundEventId,
         reversedEventId, oldEventId, revokeEventId, unmatchedEventId, replayEventId, legacyEventId, testEventId]]);
-    await pool.query("delete from users where id = any($1::text[])", [[userId, otherUserId]]);
+    await pool.query("delete from users where id = any($1::text[])", [[userId, otherUserId, yearlyUserId]]);
     await pool.end();
     await rm(directory, { recursive: true, force: true });
   }

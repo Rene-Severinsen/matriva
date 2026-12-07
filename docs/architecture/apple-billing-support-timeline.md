@@ -19,4 +19,31 @@ The raw Apple transaction can contain an app account token, storefront, purchase
 
 ## Platform and operations
 
-This work changes API and admin only; mobile purchase permissions and Google Play integration do not change. Monthly and yearly Matriva product IDs are permitted by the API, while the existing mobile paywall still offers the configured monthly product. Production notification and transaction evidence requires a separately deployed API and real Apple Sandbox or production traffic. A local test certificate is only useful for code tests, never as proof of Apple's live delivery.
+This work changes API and admin only; mobile purchase permissions and Google Play integration do not change. Both the API and the iOS purchase screen support the configured monthly and yearly Matriva products. Local StoreKit prices are fetched for each product; the selected product ID is submitted and both products can be restored. Android remains access-only. Production notification and transaction evidence requires a separately deployed API and real Apple Sandbox or production traffic. A local test certificate is only useful for code tests, never as proof of Apple's live delivery.
+
+## Apple delivery history
+
+The separate history action retrieves one page (up to 20 records) directly from
+Apple. An explicit original transaction ID is always checked against the selected
+user and environment on the server. It is a filter, never an access grant.
+
+Continuation uses an opaque, HMAC-signed 15-minute cursor bound to user, original
+transaction, environment, date window and filters. Apple’s `paginationToken` is
+sent as a query parameter; the request body and time window remain identical
+across pages. The admin can continue until no more records remain. Network
+requests time out after 15 seconds and return controlled errors without logging
+credentials or payloads. Changing filters or user clears the previous result.
+
+Raw history requires an explicit checkbox and a successful `view` insert in
+`billing_payload_access_audit` before the response is sent. Migration 0041 adds
+`access_source`, environment and original transaction ID, and permits a null
+`billing_event_id` only for `apple_history` rows. It retains existing event audit
+rows and their constraints. Actor and target-user deletion cascades still apply.
+Raw history is not copied into a second payload store or ordinary logs. The
+existing SUPER_ADMIN boundary and `private, no-store` response remain mandatory.
+
+History retrieval is diagnostic; decoded records do not grant entitlements. Only
+the verified billing ingestion flow changes access. Test certificates and mocked
+Apple responses verify local code, not live Apple delivery or product availability.
+
+Reference: [Apple Get Notification History](https://developer.apple.com/documentation/appstoreserverapi/get-notification-history).

@@ -87,12 +87,15 @@
     "preview:subscription": "node tools/preview-subscription.mjs",
     "test:apple-billing-timeline": "npm run build:packages && node --experimental-strip-types --test tools/test-apple-billing-timeline.mjs",
     "test:apple-notification-history": "npm run build:packages && node --experimental-strip-types --test tools/test-apple-notification-history.mjs",
+    "prepare:dev-guide-review": "node tools/prepare-dev-guide-review.mjs",
+    "prepare:dev-guide-images": "node tools/prepare-dev-guide-images.mjs",
+    "test:guide-review": "node --experimental-strip-types --test tools/test-guide-review.mjs",
+    "dev:review": "npm run build:packages && node --experimental-strip-types tools/serve-dev-review.mjs",
     "bundle:mobile:ios": "npm exec -w @matriva/mobile -- expo export --platform ios --output-dir /private/tmp/matriva-dev-bundle-ios",
     "bundle:mobile:android": "npm exec -w @matriva/mobile -- expo export --platform android --output-dir /private/tmp/matriva-dev-bundle-android",
     "test:guide-presentation": "node --experimental-strip-types --test tools/test-guide-presentation.mjs",
     "preview:mobile-ui": "node tools/preview-mobile-ui.mjs",
     "test:mobile-ui-contrast": "node --experimental-strip-types --test tools/test-mobile-ui-contrast.mjs",
-    "prepare:dev-guide-review": "node tools/prepare-dev-guide-review.mjs",
     "test:guide-bbr-content": "node --experimental-strip-types --test tools/test-guide-bbr-content.mjs"
   },
   "engines": {

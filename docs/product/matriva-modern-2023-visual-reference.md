@@ -4,6 +4,12 @@ Status: A01–A05 er `HUMAN_APPROVED` den 2026-08-12 og promoveret til `CURRENT_
 
 Profil: `matriva_modern_2023` · `hprof_matriva_modern_2023`
 
+**Senere beslutning, 2. december 2026:** I vejledninger er huset et udgangspunkt
+og må tilpasses opgaven med fx skorsten, kælder og tekniske installationer.
+[Guidevariantbeslutningen](house-a-guide-variants.md) har forrang for de
+nedenstående geometribegrænsninger, når der produceres afledte guidebilleder.
+Den eksisterende godkendte grundmodel og A01–A05 ændres ikke af dette.
+
 Dette dokument er den reproducerbare visuelle specifikation for Matriva Modern 2023. Det er ikke en BBR-regel: referenceåret 2023 beskriver huset selv og må ikke bruges til automatisk profilvalg, før House A/B/C-grænser er besluttet.
 
 ## Canonical House A geometry – godkendt source of truth

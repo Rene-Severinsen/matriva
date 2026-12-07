@@ -1,0 +1,302 @@
+[
+  {
+    "key": "foraar_facade_overflade",
+    "versionId": "gver_foraar_facade_overflade_v1",
+    "contentChecksum": "406fffac6e95404c2972e7379ef496a6afbacc7d1a397f12c54b3bfc9d8f94fe",
+    "imageStateHash": "e179a4b4dce71aac894e726ef6a70c17ae8191597703d4e42dc9d49ff326f5c8"
+  },
+  {
+    "key": "foraar_facade_revner",
+    "versionId": "gver_foraar_facade_revner_v1",
+    "contentChecksum": "d9dc1c000446ea68a0d1f8b5f1fc56ae439a0c9b059e98b6229d6528e671574a",
+    "imageStateHash": "30df7e3cbb901c79235891bbc231d89e9edd0fecd6d32e4973d24725a0b01eb3"
+  },
+  {
+    "key": "foraar_fundament",
+    "versionId": "gver_foraar_fundament_v1",
+    "contentChecksum": "1b85224c8692e0e9ec9f139f4c8befbd63376dc2ddf0e35302fd02c2eb21312a",
+    "imageStateHash": "6aa84c1c8889e086d6a8c50e7743d8be3f66270f343b3b14a0a42c5b75e7b47a"
+  },
+  {
+    "key": "foraar_huset",
+    "versionId": "gver_foraar_huset_v1",
+    "contentChecksum": "bb5cd0461d36411f005fc99a84276aafd419931d4f2b418c3ee86d118a12b802",
+    "imageStateHash": "5540800e4543fae5aac36ea266e16c45152abe9472efb64a2ad5e1db56689fa1"
+  },
+  {
+    "key": "foraar_kaelderventilation",
+    "versionId": "gver_foraar_kaelderventilation_v1",
+    "contentChecksum": "73531c429191ddab762eca3cc835f23eac5c55f534c809a074614086f878b99f",
+    "imageStateHash": "e5ef69805953a474676eb0e0db3791ed2ccf74dd29dec27b63fcca146fddea35"
+  },
+  {
+    "key": "foraar_mekanisk_ventilation",
+    "versionId": "gver_foraar_mekanisk_ventilation_v1",
+    "contentChecksum": "1974de0262e1f51a04ce492bbf9484fb636bdbc5f276ffa00e1a1be24c817829",
+    "imageStateHash": "8275ea71910985f2c69d346c0e051bd946899c9685a7cf18a0d971a8575a5fd0"
+  },
+  {
+    "key": "foraar_moertelfuger",
+    "versionId": "gver_foraar_moertelfuger_v1",
+    "contentChecksum": "c1ae003bba1a7e517b7a91a2020b515b0141732090abdaa87c90dee193d301ff",
+    "imageStateHash": "9a9647ba4c11c60c04c2f2660e700041c025bb7eefab663011040aa7e3ec6546"
+  },
+  {
+    "key": "foraar_mos_tag",
+    "versionId": "gver_foraar_mos_tag_v1",
+    "contentChecksum": "4950265f899e26aae4ea3d5043020a20327fb5e1c7d2ab4f4d6e9d21b2c54c0d",
+    "imageStateHash": "0b05dc7b697db2187b45ce860ba56a4e70fae45c45eb9ef43201da5e028b3bae"
+  },
+  {
+    "key": "foraar_skorsten_inddaekning",
+    "versionId": "gver_foraar_skorsten_inddaekning_v1",
+    "contentChecksum": "d97669c4a434bc1c82109b5e77d10156b5da39f9c2ea02d386cadc49dd83c65b",
+    "imageStateHash": "2d00515cd8a8f53c2f3668b91b220e49d6773b1c241cb8b35a1e31b491f7f8d8"
+  },
+  {
+    "key": "foraar_solceller",
+    "versionId": "gver_foraar_solceller_v1",
+    "contentChecksum": "655d379fb616539cdef2fe68a8ddf212b4ea24343ed0ace8f819d8ccf109764b",
+    "imageStateHash": "90cb77e63630515ac6b018c510b09c61738b8c89098f1449d1f82e899f720ea0"
+  },
+  {
+    "key": "foraar_tagflade",
+    "versionId": "gver_foraar_tagflade_v1",
+    "contentChecksum": "ec83a0e2cac7608f393694030604929a3ff162894a3562a5413026e139825ce3",
+    "imageStateHash": "c4412917fcac7f758ce29ba67505330aae17e975ab83791a1f6b98923fd2ba9c"
+  },
+  {
+    "key": "foraar_tag_inddaekninger",
+    "versionId": "gver_foraar_tag_inddaekninger_v1",
+    "contentChecksum": "969e46a5328e9a011a63c244ab037e61dcee8f66c33fc313ca491bf39610bc5b",
+    "imageStateHash": "9b7dc9304fc332642587af682f09670455946790785a1577ac98945025766af9"
+  },
+  {
+    "key": "foraar_tagrendesamlinger",
+    "versionId": "gver_foraar_tagrendesamlinger_v1",
+    "contentChecksum": "fc43412488f1da220b1f9aef66edb60fdf6744ae5ff1f3f670c6521ec9858e34",
+    "imageStateHash": "ac7db582b328089b6e87c34562aca6671e91b9e6fe32b4fe42511b322d15d408"
+  },
+  {
+    "key": "foraar_udendoers_el",
+    "versionId": "gver_foraar_udendoers_el_v1",
+    "contentChecksum": "2bef0389f9925ddeb1234cfb96c4c25600c2af482c4fca589c4b499bfa395089",
+    "imageStateHash": "eb6595ad5c31ea13eb29d5d686895da0a44ae736b97a7ab5641f269b63ee3726"
+  },
+  {
+    "key": "foraar_udendoers_vandhane",
+    "versionId": "gver_foraar_udendoers_vandhane_v1",
+    "contentChecksum": "32218be4c6e9cfcdc0bedc17cad3ac17f88e801c29e9db091b575c3711eccf05",
+    "imageStateHash": "1f3cc79ab0e0070283efe86b6836b66e71a843e3371b9a8d43bc66e11d607987"
+  },
+  {
+    "key": "foraar_varmegenvinding",
+    "versionId": "gver_foraar_varmegenvinding_v1",
+    "contentChecksum": "034f3c22766aebe790b66bf120445bbf7745715bf3f89c22a16e42a2f5f8f727",
+    "imageStateHash": "8114c10fcd9f0a0dafe407d7f6def51b6bf5f90f515ed7d1febdad00fca407f6"
+  },
+  {
+    "key": "foraar_ventilationsfiltre",
+    "versionId": "gver_foraar_ventilationsfiltre_v1",
+    "contentChecksum": "c68c520a545eb6a34d6d21a9b38ea60700b31db131b96ec9fe98dfde9500eeb5",
+    "imageStateHash": "58751e2c27a20864862a40553af1f9ecd089b13df92e2309a5883d0efcbcd5b7"
+  },
+  {
+    "key": "foraar_ventilationsriste",
+    "versionId": "gver_foraar_ventilationsriste_v1",
+    "contentChecksum": "5680601773b6c5bd7b31c951e4dbb58cce610e47c15246368c5a8b16e6917618",
+    "imageStateHash": "403154fd862631c05502dd2d2fe562b6bfb50de4146208a7f60da5d314e2e551"
+  },
+  {
+    "key": "foraar_vinduesfuger",
+    "versionId": "gver_foraar_vinduesfuger_v1",
+    "contentChecksum": "f3e4851862927200c01b0b36c73a7d844f1c8957a50b2cc141b0d0fd80de81a5",
+    "imageStateHash": "ab8ba966fae909921fc8a3f230afe6f771fb2cd0a5b71ca5c63b0b054f5ec14d"
+  },
+  {
+    "key": "frostklargoer_udendoers_vand",
+    "versionId": "gver_review_0cb678008f349bff121d57dc3f6077b1",
+    "contentChecksum": "c5422aeaef99973c3d7cb2c95e5325cfddc326f5f1222f3d6662d989b6623460",
+    "imageStateHash": "bb3629fdeff6b9f3dab6f9f19de2a1f6fba24747928c867e0f8595ccc36dc0bf"
+  },
+  {
+    "key": "kontroller_fjernvarmeunit",
+    "versionId": "gver_review_c7b9ef96e4839a66e0b5df7b04622045",
+    "contentChecksum": "f8ed9da109b62567b41ff87b2302d8aa74d941974ef1a5f79816532cd4db7227",
+    "imageStateHash": "d0a11c5072dc7c9dcd7b1d168a5fc6824c1415ad8fc45b062bf7909c0d8a9300"
+  },
+  {
+    "key": "kontroller_nedloebsroer",
+    "versionId": "gver_review_80161047f3b0252e95395df68895e754",
+    "contentChecksum": "ecf47a07a42a288de42e6bbc63cdc0b87135489b9907250097a3ebac3dde5637",
+    "imageStateHash": "309fea08530acf140c88680ffbe745427bec5c0b8727b85adc8c61f32b8eee3e"
+  },
+  {
+    "key": "kontroller_terraen_afvanding",
+    "versionId": "gver_review_4bfe9c1ea57be1ae91ef33cf1874b4b9",
+    "contentChecksum": "18183ae12cf02870d5686e60858354869a75152a9ab89e530e2bfcb778fb16af",
+    "imageStateHash": "9d47e9d9d102f034f996eb7d40997f291e762f2d764611e04c1f0f386222be20"
+  },
+  {
+    "key": "kontroller_terraenets_fald",
+    "versionId": "gver_review_c1069b4732b27f74d3e6fa19befb5df3",
+    "contentChecksum": "060fb0b8be7b49351ba951c51f53cc083b444833efb145e28dd054769652bb7e",
+    "imageStateHash": "b513d6a755cc185b5f2d49b9a4cc574f5b3212308957abee05e56b6bf5df0ab8"
+  },
+  {
+    "key": "kontroller_vinduestaetninger",
+    "versionId": "gver_review_d3bcccd7b00d0c48f2af68c4f20ace78",
+    "contentChecksum": "a7443aec5fe8b1fabca7509bb01800616f2fac2896d352e13584f9c8e36e9e02",
+    "imageStateHash": "cd7dd4bf87ca9c39c08e097c8cd84c599aae98d44feeaeec774da548f40633f5"
+  },
+  {
+    "key": "rens_tagrender",
+    "versionId": "gver_review_6efe83d415792bd8eead3df91dc413ce",
+    "contentChecksum": "21998fa2cd7fbcd50a79ba8af7dd016399fe1133f011cf944a7642830a4152da",
+    "imageStateHash": "298a81039a913b12f30f49766897dad80e998a9eb0b06caf343381068b56f0fc"
+  },
+  {
+    "key": "rens_udendoers_afloebsriste",
+    "versionId": "gver_review_81177e606712835bd6645070b4a26463",
+    "contentChecksum": "a9933205e28c624e218bca96bd09d8af14ecc4d59505cbe2af2f76ca2e44a5a1",
+    "imageStateHash": "1e6ec3e88b53a3b607ec6bd4d01a12536f3acbe4626abd7250ac09866e7b9412"
+  },
+  {
+    "key": "service_elvarme",
+    "versionId": "gver_service_elvarme_v2",
+    "contentChecksum": "3f9572e38c0b9881b555fca7815f06a1a267e57512bfc571771f7d65966de4f5",
+    "imageStateHash": "ccc2bbdec730ecad6c6523714f3b321eefe0ab6f1c33035852d599557a0e275f"
+  },
+  {
+    "key": "service_gasfyr",
+    "versionId": "gver_review_5ede8ecf5e9b7044744f356c5a3b11b2",
+    "contentChecksum": "5eb84d0f308cb27a9753910f83743ad3a023f6a845ec345020160e8f31db3e94",
+    "imageStateHash": "eb5bfc434653f1d7fa8cfde6eadfed37ab2585cfd57ef990729ff4c39b4d1c2d"
+  },
+  {
+    "key": "service_oliefyr",
+    "versionId": "gver_review_0800e7b418cc2bb11a6552aeee2a4bb4",
+    "contentChecksum": "626d095da1bcb4fb9f98283a3ac2b90f08dab129bae0480daf7af78ee0ea8fc0",
+    "imageStateHash": "f6b628302ee05b5af3b32c4620a4946a1983f74c56021e6c1acfe9b212ed26c5"
+  },
+  {
+    "key": "service_varmepumpe",
+    "versionId": "gver_service_varmepumpe_v2",
+    "contentChecksum": "5606418cddf2ad8a7681568a424a0b6fc701704ddd1fb6a09da41c72fbbff757",
+    "imageStateHash": "b105669b1376f38ab4832418f22a792b79344f26aef3b27f98d54538cd127bbb"
+  },
+  {
+    "key": "test_radiatorventiler",
+    "versionId": "gver_review_3ed3b865b42926766a6eb2161ac1ac8f",
+    "contentChecksum": "0f266490b839bc79aeadfa05a3642480d6a1b6aef4ada3b60ae06be382e71510",
+    "imageStateHash": "e75f025c327958cbb2651973f61b6159391e9301ba02da2882c6e254ff18616f"
+  },
+  {
+    "key": "varmeinstallation_eftersyn",
+    "versionId": "gver_varmeinstallation_eftersyn_v2",
+    "contentChecksum": "dfe98b88e7b6faccd0ac122626b45425a849ce87782299e59f0b409a2389b37c",
+    "imageStateHash": "4d2f0041160f2567953d03ffe04054eb70a1b7321babc280bc16b3849e24b904"
+  },
+  {
+    "key": "vinter_afloeb_is",
+    "versionId": "gver_vinter_afloeb_is_v1",
+    "contentChecksum": "daf9f3c3b538e8d49690437c02849c0e8f3d147673c4b9f21502c8609954574b",
+    "imageStateHash": "31bdc7327dc92af2a5c45c8207ccae70ca7ac327c563c0a25f77ce247f318c22"
+  },
+  {
+    "key": "vinter_centralvarme",
+    "versionId": "gver_vinter_centralvarme_v1",
+    "contentChecksum": "856ee1cb5607862700f736461daff6fb320cb202582df21fdf6e7351f8af1556",
+    "imageStateHash": "5f68a028a98c0f6b3812a1419137b4c8350dacd6129453705ef77760a63000ba"
+  },
+  {
+    "key": "vinter_elvarme",
+    "versionId": "gver_vinter_elvarme_v1",
+    "contentChecksum": "0df5afa2e0565d79a8cd8b52743a6edf96ffb24e3c4308244fe9badcfd44964b",
+    "imageStateHash": "0e267aba52109032987f432e09918868101e6d0f747666d6f7d90d72a0b80687"
+  },
+  {
+    "key": "vinter_fjernvarmeunit",
+    "versionId": "gver_vinter_fjernvarmeunit_v1",
+    "contentChecksum": "9494bfb11db88d924e181f72f72be0c4042930b00b3c27fcd0bbaae54477f151",
+    "imageStateHash": "28f5f03dde5579af3dc7784711dc5493598559d5d77cc1ac34d40b90bc8ab492"
+  },
+  {
+    "key": "vinter_gasfyr",
+    "versionId": "gver_vinter_gasfyr_v1",
+    "contentChecksum": "3dae867e2dd0d88adb864f3470a65ba3c1be8268ac6b3eb26b407691a0d68751",
+    "imageStateHash": "d23040227ed5b2a6adc921995e8bfa4198eba292fc6a094cd4ce7f1a4e1d93f6"
+  },
+  {
+    "key": "vinter_huset",
+    "versionId": "gver_vinter_huset_v1",
+    "contentChecksum": "cde456ca2abbaf8d0c3d8cf6d2b8a7557ed5c89a79b37c06331d181b5d41599a",
+    "imageStateHash": "a6754b63d0d46547f15feeabd1135cd1115d2b2b561a99a337ec783bd71ae38a"
+  },
+  {
+    "key": "vinter_ildsted",
+    "versionId": "gver_vinter_ildsted_v1",
+    "contentChecksum": "79c408bc6f694e19dd9e38085129c3cc283e2c067b59be2073a03dfaa8d9aeb2",
+    "imageStateHash": "44d2242c3c0ae9919e796e14547d8076d0e0fe7bb1dab6d02f5b0e78d3f624a1"
+  },
+  {
+    "key": "vinter_kulilte_alarm",
+    "versionId": "gver_vinter_kulilte_alarm_v1",
+    "contentChecksum": "907ffdcfc2188bd1486de63c429aa4b8a5511ff742de3fe01f9a8d3dd6e723d0",
+    "imageStateHash": "2133396812ea4ff4893df367f47029e16d87e06de15944dc9c132552e5b09cc2"
+  },
+  {
+    "key": "vinter_oliefyr",
+    "versionId": "gver_vinter_oliefyr_v1",
+    "contentChecksum": "ddb59b865e609ebfe3f803e6575c0b92fee1a49db6b2b996e6c907eeb277c949",
+    "imageStateHash": "88a8513c3b56e4824a0bf9b900d14355ff5b17df59e28dd786a5a7f262d57c44"
+  },
+  {
+    "key": "vinter_tag_sne",
+    "versionId": "gver_vinter_tag_sne_v1",
+    "contentChecksum": "c095803f30f8cc78e3c276b7d3cbf8d89a26c7aa47b28ddec90a779c0397bd71",
+    "imageStateHash": "cd3cd1b66f087e4fc1422266f37a01d33c9000da3328dbd8b09b9925fc5484a7"
+  },
+  {
+    "key": "vinter_udendoers_adgang",
+    "versionId": "gver_vinter_udendoers_adgang_v1",
+    "contentChecksum": "ffde73d191be0790658eafea379cd6383cb89524bd6d6e78f78f90359ec58861",
+    "imageStateHash": "8c6cf5cf353f878747eeeedd3a4afe30ba75c23de66d20e4a4d4c8d01e80946b"
+  },
+  {
+    "key": "vinter_vandinstallationer",
+    "versionId": "gver_vinter_vandinstallationer_v1",
+    "contentChecksum": "3f6225be7056f50651b8a429c3ec13c7a6acc14175cf8f59e53dca83ad401c01",
+    "imageStateHash": "ec90bc60906bf386c58b5f89f783df3b6ec55e389f1177ac96922bad98500a55"
+  },
+  {
+    "key": "vinter_varmepumpe",
+    "versionId": "gver_vinter_varmepumpe_v1",
+    "contentChecksum": "24f3b3f12b7524a22edef2d907ca6225a4141447ffe09880cd6baa5f2e0e004c",
+    "imageStateHash": "c10cd5f520ca71f701cec42a8af2772a5d0ef80968c043a9a338c964ec8e281c"
+  },
+  {
+    "key": "vinter_vejrligsskade",
+    "versionId": "gver_vinter_vejrligsskade_v1",
+    "contentChecksum": "a20b86ad0c9bb9163fb3479a59ace1c084901657cb3c21979fe0b88b14de1bc8",
+    "imageStateHash": "4a813aa81b0bff48206987ae2274b1d50e6f89f1eb2c2d2eba97f7f5b5ad2158"
+  },
+  {
+    "key": "vinter_ventilation_kondens",
+    "versionId": "gver_vinter_ventilation_kondens_v1",
+    "contentChecksum": "f6b23a6b6a9fcc2649c29c922e05cbfdd188fdd16e9bb9587762ac62c6aea6c4",
+    "imageStateHash": "a2b71e011e421554dd8a2d8cb69aab495b50799cb39a169780a767497ddea13c"
+  },
+  {
+    "key": "vurder_draen_broende",
+    "versionId": "gver_review_03383b9b4cb79fc29092650f9a4e8705",
+    "contentChecksum": "d1e824db67d4c7911e4b312b4212afb62c905c3c9addea4ac52164a967a2b55f",
+    "imageStateHash": "f451945c1876a96bea89786071627863d6d9e56aa95e81fa59b4f0947a6d3409"
+  },
+  {
+    "key": "efteraar_huset",
+    "versionId": "gver_review_aac174324c5bae209d66b30569a1a1ae",
+    "contentChecksum": "0feed6d60cbe790bc2059f14ad3948ba2a931faea31f841118f0ee0fe1d1932c",
+    "imageStateHash": "f7e639e843d9d2fa4c0a7f5bbfea93e980093135af8aa11a8663c02e99302b1d"
+  }
+]

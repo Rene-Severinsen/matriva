@@ -64,4 +64,14 @@ guide_key: tjek_fuger_vaadrum
 house_profile_id: hprof_matriva_modern_2023
 ```
 
-All assets are marked human-approved. Guide 02 remains a draft and is not published.
+All assets are marked human-approved. The initial validation was performed on
+the draft. Local DEV was read on 2 December 2026 and currently has this version
+as `published`; this is not evidence of a QA or production release in this task.
+
+## Display correction, 2 December 2026
+
+The approved text and five image files remain unchanged. No numbers, image
+markers or additional annotation text are rendered over or beside these images.
+The mobile app and dev review use the same section mapping: overview at the
+start, crack at step 1, shower/corners at step 2, discoloration at step 3 and
+the intact joint at the result check. A regression covers these placements.

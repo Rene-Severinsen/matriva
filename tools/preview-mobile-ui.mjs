@@ -7,7 +7,7 @@ const output = "/private/tmp/matriva-mobile-ui-review";
 await mkdir(output, { recursive: true });
 const native = join(process.cwd(), "tools/ui-review/native.tsx");
 await build({ entryPoints: ["tools/ui-review/Review.tsx"], bundle: true, platform: "browser", format: "esm", outfile: `${output}/review.js`, jsx: "automatic", logOverride: { "import-is-undefined": "silent" }, define: { "process.env": "{}" }, loader: { ".png": "dataurl" }, plugins: [{ name: "native-ui-review", setup(builder) {
-  builder.onLoad({ filter: /apps\/mobile\/src\/App\.tsx$/ }, async args => ({ contents: `${await readFile(args.path, "utf8")}\nexport { MoreScreen, WelcomeScreen, DocumentsScreen, MaintenanceScreen, CompletionNoteModal, HouseDefaultCheckbox, TaskRow };`, loader: "tsx" }));
+  builder.onLoad({ filter: /apps\/mobile\/src\/App\.tsx$/ }, async args => ({ contents: `${await readFile(args.path, "utf8")}\nexport { MoreScreen, SharingScreen, WelcomeScreen, DocumentsScreen, MaintenanceScreen, CompletionNoteModal, HouseDefaultCheckbox, TaskRow };`, loader: "tsx" }));
   builder.onResolve({ filter: /^(react-native|@expo\/vector-icons|@react-native-community\/datetimepicker)/ }, () => ({ path: native }));
   builder.onResolve({ filter: /^expo-|AppleSubscriptionScreen$/ }, args => ({ path: args.path, namespace: "ui-no-native" }));
   builder.onLoad({ filter: /.*/, namespace: "ui-no-native" }, () => ({ contents: "export default {expoConfig:{extra:{}}}; export const AppleSubscriptionScreen=()=>null; export const StatusBar=()=>null; export const setNotificationHandler=()=>{};" }));

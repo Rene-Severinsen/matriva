@@ -439,7 +439,9 @@ test("mobile maintenance keeps tasks and recommendation discovery in separate vi
     maintenanceScreenIndex
   );
   const filtersIndex = app.indexOf('<View style={styles.maintenanceFilterGrid}>', maintenanceScreenIndex);
-  assert(findTasksIndex > maintenanceScreenIndex && findTasksIndex < filtersIndex);
+  const maintenanceScreenEnd = app.indexOf("\nfunction MaintenanceSection(", maintenanceScreenIndex);
+  assert(filtersIndex > maintenanceScreenIndex && findTasksIndex > filtersIndex && findTasksIndex < maintenanceScreenEnd,
+    "Find opgaver remains after the task filters within the maintenance screen");
   assert.doesNotMatch(app, /requestCatalogEnrichment/);
 });
 

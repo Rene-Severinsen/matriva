@@ -86,8 +86,8 @@ try {
 
   await pool.query(
     `insert into user_entitlements (user_id, plan, status, source, starts_at)
-     values ($1, 'pro', 'active', 'admin', now())
-     on conflict (user_id) do update set plan = 'pro', status = 'active', source = 'admin', expires_at = null, updated_at = now()`,
+     values ($1, 'pro', 'active', 'complimentary', now())
+     on conflict (user_id) do update set plan = 'pro', status = 'active', source = 'complimentary', expires_at = null, updated_at = now()`,
     [owner.user.id]
   );
   await pool.query(

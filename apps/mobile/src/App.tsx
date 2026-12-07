@@ -4881,7 +4881,6 @@ function MoreScreen({
   onOpenGuides,
   onOpenAbout,
   attentionCount,
-  hasPendingHouseInvitations,
   sharingEnabled,
   onLogout
 }: {
@@ -4894,12 +4893,10 @@ function MoreScreen({
   onOpenGuides: () => void;
   onOpenAbout: () => void;
   attentionCount: number;
-  hasPendingHouseInvitations: boolean;
   sharingEnabled: boolean;
   onLogout: () => void;
 }) {
   const { styles, theme } = useStyles();
-  const canShare = sharingEnabled || hasPendingHouseInvitations;
   const openHelp = () => {
     void Linking.openURL("mailto:hej@matriva.dk").catch(() =>
       Alert.alert("Kontakt Matriva", "Skriv til hej@matriva.dk.")
@@ -4908,7 +4905,7 @@ function MoreScreen({
   const sections = [
     [
       { label: "Profil", icon: "account-outline", open: onOpenProfile },
-      { label: "Deling & adgang", icon: "account-multiple-outline", open: canShare ? onOpenSharing : undefined },
+      { label: "Deling & adgang", icon: "account-multiple-outline", open: onOpenSharing },
       { label: "Abonnement", icon: "card-account-details-outline", open: onOpenSubscription }
     ],
     [
@@ -4925,10 +4922,11 @@ function MoreScreen({
       {sections.map((rows, groupIndex) => (
         <View key={rows[0].label} style={groupIndex > 0 ? styles.moreGroupGap : undefined}>
           {rows.map(row => {
-            const detail = row.label === "Profil" ? profileName : !row.open ? "Ikke inkluderet" : null;
+            const detail = row.label === "Profil" ? profileName
+              : row.label === "Deling & adgang" && !sharingEnabled && attentionCount === 0 ? "Om deling med PRO" : null;
             return (
               <Pressable key={row.label} accessibilityRole="button"
-                accessibilityState={{ disabled: !row.open }} disabled={!row.open} onPress={row.open}
+                onPress={row.open}
                 style={({ pressed }) => [styles.moreRow, pressed && styles.secondaryButtonPressed]}>
                 <MaterialCommunityIcons accessibilityElementsHidden importantForAccessibility="no"
                   name={row.icon} size={22} color={theme.accent} />
@@ -4938,8 +4936,8 @@ function MoreScreen({
                 </View>
                 {row.label === "Deling & adgang" && attentionCount > 0 ?
                   <View style={styles.attentionBadge}><Text style={styles.attentionBadgeText}>{attentionCount > 99 ? "99+" : attentionCount}</Text></View> : null}
-                {row.open ? <MaterialCommunityIcons accessibilityElementsHidden importantForAccessibility="no"
-                  name="chevron-right" size={22} color={theme.muted} /> : null}
+                <MaterialCommunityIcons accessibilityElementsHidden importantForAccessibility="no"
+                  name="chevron-right" size={22} color={theme.muted} />
               </Pressable>
             );
           })}
@@ -4983,13 +4981,14 @@ function AboutMatrivaScreen({ onBack }: { onBack: () => void }) {
 
 function SharingScreen({
   house,
+  sharingEnabled,
   apiClient,
   onBack,
   ownerPendingClaims,
   onResolveOwnerClaim,
   pendingHouseInvitations,
   onAcceptInvitation
-}: { house: SavedHouse | null; apiClient: ReturnType<typeof createMatrivaApiClient>; onBack: () => void; ownerPendingClaims: AppBootstrapResponse["ownerPendingHouseClaims"]; onResolveOwnerClaim: (claimId: string, decision: "approve" | "reject") => void; pendingHouseInvitations: AppBootstrapResponse["pendingHouseInvitations"]; onAcceptInvitation: (invitationId: string) => void }) {
+}: { sharingEnabled: boolean; house: SavedHouse | null; apiClient: ReturnType<typeof createMatrivaApiClient>; onBack: () => void; ownerPendingClaims: AppBootstrapResponse["ownerPendingHouseClaims"]; onResolveOwnerClaim: (claimId: string, decision: "approve" | "reject") => void; pendingHouseInvitations: AppBootstrapResponse["pendingHouseInvitations"]; onAcceptInvitation: (invitationId: string) => void }) {
   const { styles } = useStyles();
   const [members, setMembers] = useState<HouseMembership[]>([]);
   const [invitations, setInvitations] = useState<HouseInvitation[]>([]);
@@ -5004,7 +5003,7 @@ function SharingScreen({
   }
   useEffect(() => { void loadSharing(); }, [apiClient, house]);
   async function invite() {
-    if (!house || !email.trim()) return;
+    if (!sharingEnabled || !canManage || !house || !email.trim()) return;
     setBusy(true); setMessage(null);
     try { await apiClient.inviteHouseMember(house.id, { email: email.trim(), role: "member" }); setEmail(""); setMessage("Invitationen er oprettet."); await loadSharing(); }
     catch { setMessage("Invitationen kunne ikke oprettes."); }
@@ -5042,9 +5041,17 @@ function SharingScreen({
     <SectionHeader title="Deling & adgang" {...(house ? { subtitle: house.addressLabel } : {})} />
     {ownerPendingClaims.length > 0 ? <OwnerClaimInbox claims={ownerPendingClaims} onResolve={onResolveOwnerClaim} /> : null}
     {pendingHouseInvitations.length > 0 ? <Card><Text accessibilityRole="header" style={styles.cardTitle}>Dine invitationer</Text><Text style={styles.compactBodyText}>Du kan få adgang til flere huse uden at oprette en ny bolig.</Text>{pendingHouseInvitations.map((invitation) => <View key={invitation.id} style={styles.invitationCard}><View style={styles.invitationText}><Text style={styles.menuText}>{invitation.addressLabel}</Text><Text style={styles.menuMeta}>Inviteret af {invitation.inviterName}</Text></View><PrimaryButton compact label="Accepter" onPress={() => onAcceptInvitation(invitation.id)} /></View>)}</Card> : null}
-    <Card><Text accessibilityRole="header" style={styles.cardTitle}>Aktive medlemmer</Text>{members.map((member) => <View key={member.id} style={styles.menuRow}><View style={styles.invitationText}><Text style={styles.menuText}>{member.displayName ?? "Medlem"}</Text><Text style={styles.menuMeta}>{member.role === "owner" ? "Ejer" : "Medlem"}</Text></View>{canManage && member.role !== "owner" ? <SecondaryButton compact label="Fjern" disabled={busy} onPress={() => removeMember(member)} /> : null}</View>)}</Card>
+    {!sharingEnabled ? (
+      <Card variant="soft">
+        <Text accessibilityRole="header" style={styles.cardTitle}>Del boligen med PRO</Text>
+        <Text style={styles.bodyText}>Som ejer kan du invitere andre via e-mail, så I kan se boligens dokumenter og følge vedligeholdelsen sammen.</Text>
+        <Text style={styles.compactBodyText}>Med Free kan du tage imod en invitation til en bolig.</Text>
+      </Card>
+    ) : null}
+    {sharingEnabled || members.length > 1 ? <Card><Text accessibilityRole="header" style={styles.cardTitle}>Aktive medlemmer</Text>{members.map((member) => <View key={member.id} style={styles.menuRow}><View style={styles.invitationText}><Text style={styles.menuText}>{member.displayName ?? "Medlem"}</Text><Text style={styles.menuMeta}>{member.role === "owner" ? "Ejer" : "Medlem"}</Text></View>{canManage && member.role !== "owner" ? <SecondaryButton compact label="Fjern" disabled={busy} onPress={() => removeMember(member)} /> : null}</View>)}</Card> : null}
     {canManage && invitations.length > 0 ? <Card><Text accessibilityRole="header" style={styles.cardTitle}>Afventende invitationer</Text>{invitations.map((invitation) => <View key={invitation.id} style={styles.invitationRow}><View style={styles.invitationText}><Text style={styles.menuText}>{invitation.email}</Text><Text style={styles.menuMeta}>Udløber {new Date(invitation.expiresAt).toLocaleDateString("da-DK")}</Text></View><SecondaryButton compact label="Tilbagekald" disabled={busy} onPress={() => void revoke(invitation.id)} /></View>)}</Card> : null}
-    {canManage ? <Card><Text accessibilityRole="header" style={styles.cardTitle}>Invitér via e-mail</Text><NativeTextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="navn@eksempel.dk" autoCapitalize="none" keyboardType="email-address" /><PrimaryButton label={busy ? "Opretter..." : "Send invitation"} onPress={() => void invite()} disabled={busy || !email.trim()} />{message ? <Text style={styles.bodyText}>{message}</Text> : null}</Card> : <Card><Text style={styles.bodyText}>Kun ejere kan administrere adgang.</Text></Card>}
+    {sharingEnabled && canManage ? <Card><Text accessibilityRole="header" style={styles.cardTitle}>Invitér via e-mail</Text><NativeTextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="navn@eksempel.dk" autoCapitalize="none" keyboardType="email-address" /><PrimaryButton label={busy ? "Opretter..." : "Send invitation"} onPress={() => void invite()} disabled={busy || !email.trim()} /></Card> : sharingEnabled ? <Card><Text style={styles.bodyText}>Kun ejere kan administrere adgang.</Text></Card> : null}
+    {message ? <Text accessibilityLiveRegion="polite" style={styles.bodyText}>{message}</Text> : null}
   </View>;
 }
 
@@ -7542,6 +7549,8 @@ export default function App() {
     onContinueWithoutPublicData: () => void continueWithoutOnboardingPublicData()
   };
 
+  const sharingFeature = bootstrap?.entitlements.features["sharing.enabled"];
+  const sharingEnabled = sharingFeature?.kind === "boolean" && sharingFeature.value === true;
   const moreAttentionCount = pendingHouseInvitations.length + ownerPendingClaims.length;
 
   function renderActiveScreen() {
@@ -7915,7 +7924,7 @@ export default function App() {
     }
 
     if (moreView === "sharing") {
-      return <SharingScreen house={selectedHouse} apiClient={apiClient} onBack={() => setMoreView("menu")} ownerPendingClaims={ownerPendingClaims} onResolveOwnerClaim={resolveOwnerClaim} pendingHouseInvitations={pendingHouseInvitations} onAcceptInvitation={acceptPendingInvitation} />;
+      return <SharingScreen key={selectedHouse?.id} sharingEnabled={sharingEnabled} house={selectedHouse} apiClient={apiClient} onBack={() => setMoreView("menu")} ownerPendingClaims={ownerPendingClaims} onResolveOwnerClaim={resolveOwnerClaim} pendingHouseInvitations={pendingHouseInvitations} onAcceptInvitation={acceptPendingInvitation} />;
     }
 
     return (
@@ -7929,8 +7938,7 @@ export default function App() {
         onOpenSettings={() => setMoreView("settings")}
         onOpenSharing={() => setMoreView("sharing")}
         attentionCount={moreAttentionCount}
-        hasPendingHouseInvitations={pendingHouseInvitations.length > 0}
-        sharingEnabled={bootstrap?.entitlements.features["sharing.enabled"]?.kind === "boolean" && bootstrap.entitlements.features["sharing.enabled"].value === true}
+        sharingEnabled={sharingEnabled}
         onLogout={() => void logout()}
       />
     );

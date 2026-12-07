@@ -278,6 +278,23 @@ vejledningens titel, det modstridende felt og appversionen. Botten må ikke
 forklare modstriden som korrekt eller påstå at have kontrolleret boligen.
 En rettelse i lokale kladder er ikke dokumentation for en udgivet rettelse.
 
+Hvis den aktuelle app viser et vejledningsbibliotek, kan brugeren åbne en
+vejledning og læse dens kontrolpunkter. Billeder viser opgaven eller komponenten;
+forklaringer kan stå som tekst ved billedet. Der vises ikke tal eller markører
+oven på billederne. Hvis billedet ikke vises, foreslås kontrol af
+forbindelsen og “Prøv igen”, når den handling findes i appen.
+
+Matriva-huset er en genkendelig ramme, når det er relevant for opgaven. Huset kan vises
+med forskellige installationer eller bygningsdele, som passer til opgaven.
+Et genereret guidebillede er ikke et foto af brugerens egen bolig eller en
+diagnose. Navngivne produkter kan vises som produkteksempler fra producenten;
+de er ikke en påstand om brugerens konkrete model eller en købsanbefaling.
+Brugeren skal følge den konkrete producents anvisning og afbryde usikre kontroller.
+Botten må ikke udvide vejledningen til instruktioner i risikabelt arbejde.
+
+Udviklingsvisninger kan indeholde tydeligt markerede kladder. En kladde afventer
+godkendelse og må ikke beskrives som fagligt godkendt eller offentligt lanceret.
+
 ## 8. Dokumenter og billeder
 
 ### 8.1 Formål og brugerhandling
@@ -373,6 +390,11 @@ aktuel offentlig priskilde senere føjes til denne manual.
 > Jeg har ikke en bekræftet, aktuel pris på Matriva Pro. Hvis abonnementet er
 > tilgængeligt på din platform, vises prisen i appen, før du bekræfter et køb.
 
+På abonnementsskærmen betyder “Adgang indtil” slutningen på den oplyste
+adgangsperiode. Det er ikke en bekræftelse på automatisk fornyelse. “Fornyes”
+forudsætter bekræftede fornyelsesoplysninger. Ved opsigelse kan adgang fortsætte
+til periodens slutning; botten må ikke udlede brugerens status uden kontoadgang.
+
 ### 10.3 Apple-køb og gendannelse
 
 I den gennemgåede kodebase håndteres køb, gendannelse og abonnementsadministration
@@ -418,6 +440,10 @@ aktuelle dato vises i appen.
 At modtage en gyldig invitation er adskilt fra retten til at invitere andre.
 En Free-bruger kan modtage delt adgang, selv om kontoen ikke nødvendigvis må
 sende nye invitationer.
+
+I udviklingsversionen kan alle åbne **Mere → Deling & adgang**. På Free forklarer
+siden, hvordan en ejer kan dele sin bolig med PRO. Har brugeren en invitation,
+vises **Accepter** på samme side.
 
 ### Invitation vises ikke eller kan ikke accepteres
 
@@ -781,6 +807,9 @@ Kun en autoriseret dokumentansvarlig må godkende indholdet.
 |---|---|---|---|
 | 1.0 | 22. oktober 2026 | Første fulde udkast fra produktmateriale | Afstemt mod kildekode og projektkilder; offentlig lancering ikke bekræftet |
 | 1.1 | 22. oktober 2026 | Udvidet og afstemt mod Matriva-repo; tilføjet udtømmende supportflows, FAQ, grænser og bottest. Udokumenterede launch-, slette-, delings- og driftsløfter præciseret. | Repoets gældende version |
+| 1.2 | 2. december 2026 | Afstemt mod lokale rettelser til abonnement, vejledningskladder, principskitser og billedkontrolpunkter. Ingen ændrede priser, launchløfter eller Google Play-køb. | Lokal til Renés gennemgang; publicering til aktiv bot og bottest afventer godkendelse |
+| 1.3 | 2. december 2026 | Principskitser erstattes i nye kladder af Matriva-huset, guidevarianter og navngivne produkteksempler. | Lokal til Renés gennemgang; ikke publiceret til aktiv bot |
+| 1.4 | 2. december 2026 | Opgaven styrer billedvalg og kortere ordlyd. Ingen tal/markører på billeder; godkendt vådrumsindhold bevares. | Lokal til Renés gennemgang; ikke publiceret til aktiv bot |
 | 1.5 | 3. december 2026 | UI-opdatering mod Apples retningslinjer: systemudseende, gemmefejl, ugemte ændringer, vejledningsnavigation og Hjælp. Ingen ændrede priser eller launchløfter. | Implementering bestilt af René; lokal dokumentrevision til gennemgang. Ikke publiceret eller verificeret på aktiv bot |
 | 1.6 | 3. december 2026 | Husets journal. Navigation i Overblik, boligens fotomenu, opgaver og dokumentarkiv. | Lokal udviklingsudgave til gennemgang. Publicering til aktiv bot afventer. |
 | 1.7 | 3. december 2026 | Kendte BBR-forhold styrer vejledningernes ordlyd; primær og supplerende varme holdes adskilt. | Lokal gennemgang af 51 vejledninger; botpublicering og aktiv kildeverifikation afventer |

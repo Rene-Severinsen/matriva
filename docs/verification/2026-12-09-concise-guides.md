@@ -52,9 +52,79 @@ som rulles tilbage.
   certificering eller offentlig lancering; svarene er fortsat dækkende,
   så manualen og botten er uændrede.
 
-Runtime-rettelsen skal deployes før indholdsimporten. Endelige commit-, deploy-,
-import-, godkendelses-, publicerings- og API-resultater registreres efter udført
-kontrol. Forløbet bruger den dokumenterede QA-indholdsprocedure i
+### Faktisk QA-release og publicering
+
+Runtime og indholdsprocedure er committed/pushet som
+[`73702a796fb0fa920223aa37ee42d3d9c2f1aa04`](https://github.com/Rene-Severinsen/matriva/commit/73702a796fb0fa920223aa37ee42d3d9c2f1aa04).
+Fuldt remote-SHA og ren main blev verificeret. GitHub-connectoren fandt ingen
+push-workflowkørsler eller commit-statuschecks for dette SHA.
+`npm run check` bestod samlet; guide-review **6/6**, guide-BBR inklusive lokal
+DB **2/2** og guidepræsentation **4/4** bestod. 15 lokale dokumentlinks/anchors,
+shell-/scriptsyntaks og `git diff --check` bestod også.
+
+Den kanoniske `npm run deploy:qa` gennemførte med **exit 0** før importen:
+API-build-checksum matchede, QA-proces `28709` → `44033`, health `ok`, og de
+krævede migrationer var anvendt. Derefter blev et nyt read-only snapshot taget
+mod det aktuelle QA-indhold; det ældre snapshot blev ikke overskrevet.
+Snapshotfilerne ligger kun under `/private/tmp`, indeholder redaktionelle
+identifikatorer/kontrolsummer og ingen credentials eller persondata.
+
+Følgende separate transaktioner bestod med det endelige QA-snapshot og uændret
+kildehash `3f0d278ba7490430b77a3aa17f1acab07241d843359341ddd355baaee0207cc0`:
+
+- **Import: 51/51.** 49 nye templates, nye versioner af tagrender/vådrum,
+  16 manglende katalogmetadata-poster og ni kopierede QA-billedplaceringer.
+  Ingen nye billedfiler og ingen lokale billedkandidater overført.
+- **QA-accept: 51/51.** `validation_status=approved`, én redaktionel
+  QA-acceptregistrering pr. version med den eksisterende SUPER_ADMIN som aktør
+  og Renés udtrykkelige instruks som grundlag. Ekstern faglig validering
+  påstås ikke; ingen opdigtede safety-/technical-/visual-reviews.
+- **Publicering: 51/51.** `publication_status=published`, aktuel versionspointer
+  og append-only publiceringsaudit pr. guide. De oprindelige publicerede
+  tagrende-/vådrumsversioner forblev publicerede og uændrede som historik.
+- **DB-/API-verifikation: 51/51.** Titel, resumé og samtlige sektioner matcher
+  kildefilen. API'et vælger de nye publicerede versioner uden preview-header.
+  Ni eksisterende billedfiler returnerede HTTP 200 med billedindhold; anonym
+  adgang blev korrekt afvist med 401. Den midlertidige session til den
+  eksisterende admin blev fjernet efter kontrollen.
+- **Bevaring: PASS** i alle faser. Gamle versions-/sektionsrækker,
+  billedplaceringer, hotspotindhold og assetmetadata er bevaret. De 50
+  oprindelige katalogposters regler samt `maintenance_tasks` og
+  `maintenance_recommendations` matcher snapshotkontrolsummerne. Kun guidekoblinger og deres audit er ændret;
+  katalogets normale `updated_at` og assetsynkroniseringens `updated_at` er
+  udeladt af de respektive indholdskontrolsummer.
+  `maintenance_completions` var ikke medtaget i det oprindelige snapshots
+  checksumliste; der påstås derfor ikke en særskilt før/efter-checksum for
+  afslutningshistorikken. Proceduren skriver ikke til denne tabel. Efter
+  gennemgangen er fremtidige snapshots udvidet til eksplicit at medtage
+  completions og deres eventuelle undertabeller; gamle snapshots kontrolleres
+  fortsat præcis mod deres oprindeligt registrerede tabeller.
+
+Efter publiceringen blev **samme runtimecommit** deployet/genstartet igen
+gennem den kanoniske QA-procedure for at afprøve bootstrap med de faktiske nye
+katalogkoblinger: **exit 0**, proces `44033` → `48294`, build-checksum og health
+bestod. Herefter bestod fuldt DB/API-match **51/51**, alle ni billedfiler,
+afvist anonym adgang og bevaringskontrol igen. Genstartsfejlen er dermed også
+afprøvet mod de publicerede QA-data, ikke kun i den lokale regressionstest.
+Afsluttende read-only capture viste 51 templates, 53 versioner (inklusive de
+to gamle), 51 katalogkoblinger og ingen manglende kildekatalogposter. Den
+udvidede snapshotkontrol bestod capture og genverifikation af det oprindelige
+release-snapshot; de to QA-policytests bestod igen.
+
+Det generelle deployscripts valgfrie adminanalytics-/task-clusterkontrol var
+ikke aktiveret med token. Den særskilte indholdsverifikation ovenfor udførte
+derimod den faktiske autentificerede guide-/billedkontrol. Ingen fysisk native
+iOS-/Android-test eller ny mobilbuild/TestFlight-distribution er udført.
+
+Leverancen er nu **In QA env** på [Trello](https://trello.com/c/Rmrt9jHA).
+De 49 nye guider er tekst-only i QA; de to eksisterende billedserier bevares.
+Eksternt fagligt review og evt. senere billed-/produktionsrelease er fortsat
+særskilte opgaver. Der er ikke udført botpublicering, reset eller produktion.
+Dette efterfølgende resultatnotat indgår i et særskilt dokumentationscommit;
+API-runtimefilerne er uændrede siden `73702a7`; den lokale snapshotkontrol
+for fremtidige kørsler har ovenstående supplerende historikdækning.
+
+Forløbet bruger den dokumenterede QA-indholdsprocedure i
 [Hetzner-guiden](../../infra/hetzner/README.md#qa-guide-content).
 
 ## Opfølgning: checkfejl, kontrast og godkendt QA-release

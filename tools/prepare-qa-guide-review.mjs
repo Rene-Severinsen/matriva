@@ -32,7 +32,7 @@ async function currentState(){
  for(const table of ['guide_sections','guide_version_assets','guide_version_tags','guide_search_terms','guide_version_print_metadata','guide_version_reviews'])state[table]=(await c.query(`select * from ${table} where guide_version_id=any($1::text[]) order by to_jsonb(${table})::text`,[vids])).rows;
  state.hotspots=(await c.query('select h.* from guide_hotspots h join guide_version_assets a on a.id=h.guide_version_asset_id where a.guide_version_id=any($1::text[]) order by h.id',[vids])).rows;
  state.catalog=(await c.query('select * from maintenance_catalog_items order by id')).rows.filter(r=>batch.guides.some(g=>g.catalog.some(c=>c.catalog_key===r.catalog_key&&c.catalog_version===r.catalog_version)));
- return {hash:hash(state),allCatalogIds:(await c.query('select id from maintenance_catalog_items order by id')).rows.map(r=>r.id),templates:templates.map(t=>({id:t.id,key:t.guide_key,current:t.current_published_version_id})),versionIds:vids,assetIds:state.guide_version_assets.map(a=>a.id),hotspotIds:state.hotspots.map(h=>h.id),catalog:state.catalog.map(r=>({id:r.id,key:r.catalog_key,version:r.catalog_version,template:r.guide_template_id,guideVersion:r.guide_version_id}))};
+ return {hash:hash(state),preservationTables:(await c.query("select tablename from pg_tables where schemaname='public' and (tablename in ('maintenance_tasks','maintenance_recommendations','maintenance_completions') or tablename like 'maintenance%history%' or tablename like 'maintenance_completion_%') order by tablename")).rows.map(r=>r.tablename),allCatalogIds:(await c.query('select id from maintenance_catalog_items order by id')).rows.map(r=>r.id),templates:templates.map(t=>({id:t.id,key:t.guide_key,current:t.current_published_version_id})),versionIds:vids,assetIds:state.guide_version_assets.map(a=>a.id),hotspotIds:state.hotspots.map(h=>h.id),catalog:state.catalog.map(r=>({id:r.id,key:r.catalog_key,version:r.catalog_version,template:r.guide_template_id,guideVersion:r.guide_version_id}))};
 }
 async function preservation(snapshot){
  const result={};
@@ -42,8 +42,8 @@ async function preservation(snapshot){
  result.hotspots=await fingerprint('select * from guide_hotspots where id=any($1::text[])',[snapshot.hotspotIds]);
  result.assets=await fingerprint("select to_jsonb(t)-'updated_at' as asset from guide_assets t");
  result.catalogRules=await fingerprint("select to_jsonb(t)-'guide_template_id'-'guide_version_id'-'updated_at' as rule from maintenance_catalog_items t where id=any($1::text[])",[snapshot.allCatalogIds]);
- const tables=(await c.query("select tablename from pg_tables where schemaname='public' and (tablename in ('maintenance_tasks','maintenance_recommendations') or tablename like 'maintenance%history%') order by tablename")).rows;
- for(const {tablename} of tables)result[tablename]=await fingerprint(`select * from ${tablename}`);
+ const tables=snapshot.preservationTables?snapshot.preservationTables.map(tablename=>({tablename})):(await c.query("select tablename from pg_tables where schemaname='public' and (tablename in ('maintenance_tasks','maintenance_recommendations') or tablename like 'maintenance%history%') order by tablename")).rows;
+ for(const {tablename} of tables){assert.match(tablename,/^maintenance_[a-z_]+$/);result[tablename]=await fingerprint(`select * from ${tablename}`);}
  return result;
 }
 async function latest(g){return (await c.query('select * from guide_versions where guide_template_id=$1 order by version_number desc limit 1',[g.templateId])).rows[0];}

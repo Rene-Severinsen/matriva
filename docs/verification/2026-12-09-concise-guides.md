@@ -47,16 +47,49 @@ Genkørte kontroller efter rettelsen:
 - `npm run test:mobile-ui-contrast`: **2/2 PASS**, eksisterende lys/mørk palette.
 - `npm run prepare:dev-guide-images`: **PASS**, read-only; 50 allerede
   klargjort og én kladde med bevarede vådrumsbilleder. Ingen billedimport.
+- 20 lokale dokumentlinks/anchors i fem ændrede dokumenter og
+  `git diff --check`: **PASS** før commit.
+
+### Commit, push og faktisk QA-deployment
+
+Leverancen (13 filer) er committed og pushet til `origin/main` som
+[`79d48cd85a50c2a5e9f65dce08c47263d9b201e7`](https://github.com/Rene-Severinsen/matriva/commit/79d48cd85a50c2a5e9f65dce08c47263d9b201e7).
+Det fulde SHA blev verificeret med `git ls-remote`; checkoutet var rent og
+matchede `origin/main`. GitHub-connectoren fandt ingen push-workflowkørsler
+eller commit-statuschecks for dette SHA. Der findes ingen `.github`-workflowmappe
+i dette checkout; ingen manglende CI-kørsel beskrives som et fejlet check.
+
+`npm run deploy:qa` er kørt gennem den kanoniske procedure og afsluttet med
+**exit 0** den 9. december 2026 for samme commit:
+
+- Deploypreflight, hele `npm run check`, shared/API-client/API-build og
+  guide-asset-delivery-kontrollen bestod.
+- Eksisterende repositoryaktiver blev synkroniseret idempotent til QA S3.
+  Scriptet sprang de publicerede tagrende-/vådrumsversioners billedplaceringer
+  over som immutable; WebP-varianter blev kontrolleret/klargjort.
+- API-runtime blev overført til `/usr/home/b9kady/matriva-qa` via den
+  dokumenterede SSH-konfiguration. Lokal og remote API-build-checksum matchede.
+- Den præcist identificerede QA-proces blev genstartet via host-supervisor:
+  PID `73771` → `28709`. Runtime root og serviceidentitet blev kontrolleret.
+- <https://api-qa.matriva.dk/health> rapporterede `ok` efter genstart.
+  Runtimeverifikationen bekræftede migrationer 0030, 0031, 0037 og 0038.
+- `QA_ADMIN_ACCESS_TOKEN` var ikke til rådighed i kørslen. Den valgfrie
+  autentificerede kontrol af guideanalytics, billedlevering og task-clusters
+  blev derfor **ikke udført** (`guideAnalytics.verified=false`).
+
+Dette efterfølgende notat registrerer deployment af ovenstående kodecommit og
+indgår i et særskilt dokumentationscommit; det ændrer ingen runtimefiler.
+Ingen reset, guide-/botpublicering, TestFlight eller produktionsændring er kørt.
 
 ### Releaseafgrænsning
 
-Commit/push og den godkendte kanoniske QA-deployment gennemføres efter denne
-lokale kontrol. De faktiske versions- og deployresultater registreres efter
-kørslen. `npm run deploy:qa` overfører API-runtime og repositoryets guideaktiver,
+`npm run deploy:qa` overfører API-runtime og repositoryets guideaktiver,
 men ikke review-batchens tekstkladder til QA-databasen eller den lokale
 læsevisning til en offentlig webadresse. De 51 forkortede tekster er derfor
 verificeret som **lokale kladder**, indtil en særskilt QA-indholdsprocedure er
 godkendt og udført. Ingen eksisterende miljøguard udvides i denne leverance.
+Trello-kortet forbliver **In dev env** for selve guideleverancen med separat
+registrering af den udførte runtime-deployment til QA.
 
 ## Leverance og grundlag
 

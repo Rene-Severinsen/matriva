@@ -158,8 +158,9 @@ certificering. Registrér konkret redaktionelt, teknisk, sikkerheds- og visuelt
 review med kildeversion, ansvarlig og resultat. Publicering sker først gennem
 den eksisterende kontrollerede lifecycle efter den relevante godkendelse.
 
-En senere QA-overførsel af indhold kræver en separat godkendt procedure; dette
-lokale værktøj kan ikke bruges til at skrive til QA. API-kode/migrationer følger
+QA-overførsel af indhold bruger den særskilte, godkendte
+[QA-indholdsprocedure](../../infra/hetzner/README.md#qa-guide-content). Dette
+lokale værktøj kan fortsat ikke bruges til at skrive til QA. API-kode/migrationer følger
 den [kanoniske QA-procedure](../../infra/hetzner/README.md).
 
 Den [kanoniske supportmanual](../product/driftshaandbog-og-supportmanual.md)

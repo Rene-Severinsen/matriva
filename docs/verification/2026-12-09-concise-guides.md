@@ -1,5 +1,62 @@
 # Korte vejledninger · 9. december 2026
 
+## Opfølgning: overførsel, QA-godkendelse og publicering af tekster
+
+René har nu udtrykkeligt bestilt de 51 tekstkladder overført, godkendt og
+publiceret i **QA**. De tidligere afgrænsninger om kun lokal import nedenfor
+beskriver tidligere faser og erstattes af denne efterfølgende indholdsleverance.
+Godkendelsen registreres som Renés redaktionelle/driftsmæssige QA-accept;
+der opfindes ingen eksterne faglige, tekniske eller sikkerhedsmæssige reviews.
+Ingen produktions- eller botpublicering er bestilt.
+
+### QA-inventar og konfliktafgrænsning
+
+Read-only-inventaret viste kun to eksisterende QA-guides: publiceret tagrender
+v1 med fire billeder og publiceret vådrum v1 med fem billeder. De gamle tekster,
+billedplaceringer og hotspots bevares, og ændringer får nye versioner. De
+øvrige 49 guider oprettes som tekstvejledninger uden lokale billedkandidater.
+QA har 35 af kildefilens 51 katalogkoblinger. Første capture stoppede på den
+første manglende post uden at skrive i databasen. Gennemgangen fandt 16
+manglende katalogmetadata-poster (elvarmeservice og de 15 vinterguider).
+Overførselsproceduren opretter netop disse fra den uændrede, godkendte kilde;
+ingen eksisterende katalogregler, brugeropgaver eller historik omskrives.
+
+Der er oprettet en separat dokumenteret QA-indholdsindgang med read-only
+snapshot, fuldt kildehash, præcis QA-targetguard, advisory lock og særskilte
+transaktioner til import, QA-accept og publicering. Den lokale importers guards
+ændres ikke. Den eksisterende konfigurerede QA-serviceadgang er flyttet uændret
+fra deploy-scriptet til en fælles loader med samme runtime-root-/servicechecks;
+legitimationsoplysninger udskrives eller gemmes ikke. Et rent SSH-login har
+ikke databasekonfigurationen; det ældre `run-first-smoke.sh` forventer password
+på stdin og blev ikke kørt. Ingen ad hoc-procescredentialudtræk er udført.
+
+### Forudsætning: bootstrap skal bevare en senere guideversion
+
+Før overførslen blev en genstartsfejl identificeret: kataloglinkeren afviste
+alle andre versioner end den oprindelige guide-seed, selv ved en senere version
+af samme guide. Den accepterer nu kun efterfølgere, som gennem den gemte
+`cloned_from_version_id`-kæde kan føres tilbage til samme seed og template.
+Fremmede/ubeslægtede koblinger afvises fortsat. Oprindelige opgave-/historik-
+referencer ændres ikke. Regressionstesten dækker direkte/flere efterfølgere,
+forkert template, ubeslægtet version og cykelterminering i en lokal transaktion,
+som rulles tilbage.
+
+### Kontrol og udførelsesstatus
+
+- QA-target-/hemmelighedsfejltests: **2/2 PASS**.
+- Lokal bootstrap-efterfølgertest: **1/1 PASS**, alle scenarier ovenfor.
+- Indledende QA-snapshot: read-only **PASS**, to versioner, 49 nye templates,
+  16 manglende kildekatalogposter og fem eksisterende vådrumsbilleder.
+- Kanonisk supportmanual er gennemgået: den skelner allerede kladder,
+  faglig godkendelse og faktisk tilgængelighed. QA-accept er ikke en faglig
+  certificering eller offentlig lancering; svarene er fortsat dækkende,
+  så manualen og botten er uændrede.
+
+Runtime-rettelsen skal deployes før indholdsimporten. Endelige commit-, deploy-,
+import-, godkendelses-, publicerings- og API-resultater registreres efter udført
+kontrol. Forløbet bruger den dokumenterede QA-indholdsprocedure i
+[Hetzner-guiden](../../infra/hetzner/README.md#qa-guide-content).
+
 ## Opfølgning: checkfejl, kontrast og godkendt QA-release
 
 René har efter den lokale levering bestilt rettelse af de to konstaterede

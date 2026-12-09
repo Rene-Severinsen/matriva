@@ -250,6 +250,15 @@ Fagfolk skal være redaktører og godkende:
 
 AI er forfatter og produktionshjælp; fagfolk har den endelige faglige validering før publicering.
 
+**QA-afgrænsning, 9. december 2026:** René har særskilt bestilt overførsel,
+godkendelse og publicering af de 51 forkortede tekstkladder i QA. Denne interne
+QA-accept registreres som redaktionel/driftsmæssig testgodkendelse på hans
+instruktion. Den er ikke ekstern faglig validering, og der oprettes ingen
+opdigtede tekniske eller sikkerhedsmæssige reviews. Kravet om fagfolk ved
+endelig produktionspublicering er uændret. Lokale billedkandidater med
+uafklarede producentrettigheder overføres ikke med tekstleverancen.
+
+
 ## 11. Print og PDF
 
 Alle vejledninger skal have en printvenlig version, som kan sendes fra appen til print eller downloades som en pæn PDF.

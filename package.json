@@ -96,7 +96,10 @@
     "test:guide-presentation": "node --experimental-strip-types --test tools/test-guide-presentation.mjs",
     "preview:mobile-ui": "node tools/preview-mobile-ui.mjs",
     "test:mobile-ui-contrast": "node --experimental-strip-types --test tools/test-mobile-ui-contrast.mjs",
-    "test:guide-bbr-content": "node --experimental-strip-types --test tools/test-guide-bbr-content.mjs"
+    "test:guide-bbr-content": "node --experimental-strip-types --test tools/test-guide-bbr-content.mjs",
+    "prepare:qa-guide-review": "bash infra/hetzner/guide-review-qa.sh",
+    "test:guide-seed-successor": "node --experimental-strip-types --test tools/test-guide-seed-successor.mjs",
+    "test:qa-guide-review": "node --test tools/test-qa-guide-review.mjs"
   },
   "engines": {
     "node": ">=22"

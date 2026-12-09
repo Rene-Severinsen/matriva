@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import pg from "pg";
+import { isGuideSeedSuccessor } from "./guide-seed-successor.ts";
 import { getAdminBillingAudit } from "./admin-billing.ts";
 import type { PoolClient } from "pg";
 
@@ -3082,6 +3083,16 @@ async function linkGuideContentSeedToCatalog(guide: GuideContentSeed) {
     throw new Error(
       `Guide seed ${guide.template.guideKey} requires catalog item ${guide.catalogLink.catalogKey}@${guide.catalogLink.catalogVersion}.`
     );
+  }
+
+  if (
+    catalogItem.guide_template_id === guide.template.id &&
+    catalogItem.guide_version_id && catalogItem.guide_version_id !== guide.version.id &&
+    await isGuideSeedSuccessor(pool, guide.template.id, catalogItem.guide_version_id, guide.version.id)
+  ) {
+    // Explicit editorial releases supersede bootstrap links. Historical task
+    // and recommendation snapshots must keep their original version IDs.
+    return;
   }
 
   if (

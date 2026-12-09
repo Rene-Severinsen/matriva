@@ -33,6 +33,15 @@ async function imageState(version){
     from guide_hotspots h where h.guide_version_asset_id=va.id),'[]'::jsonb) as hotspots
     from guide_version_assets va where va.guide_version_id=$1 order by va.placement,va.position`,[version])).rows;
 }
+// Text revisions clone placement/hotspot IDs, while their content and asset
+// references must remain identical to the approved photographic series.
+async function retainedImageContent(version){
+  return (await client.query(`select va.guide_asset_id,va.placement,va.position,va.caption,va.alt_text,va.print_visible,
+    coalesce((select jsonb_agg(jsonb_build_object('type',h.hotspot_type,'position',h.position,'x',h.x,'y',h.y,
+      'title',h.title,'body',h.body,'detailAsset',h.detail_guide_asset_id) order by h.position)
+      from guide_hotspots h where h.guide_version_asset_id=va.id),'[]'::jsonb) as hotspots
+    from guide_version_assets va where va.guide_version_id=$1 order by va.placement,va.position`,[version])).rows;
+}
 async function register(spec){
   const bytes=await readFile(join(root,spec.path));
   assert.equal(createHash("sha256").update(bytes).digest("hex"),spec.sha256,`Changed image ${spec.id}`);
@@ -53,7 +62,16 @@ try{
   for(const plan of plans){
     const guide=batch.guides.find(g=>g.key===plan.key);
     const current=(await client.query(`select gv.* from guide_templates gt join guide_versions gv on gv.guide_template_id=gt.id where gt.guide_key=$1 order by gv.version_number desc limit 1${apply?" for update of gv":""}`,[plan.key])).rows[0];assert.ok(current,plan.key);
-    if(plan.retainPublished){assert.equal(current.publication_status,"published");outcomes.push({key:plan.key,result:"published_unchanged"});continue}
+    if(plan.retainExistingAssets){
+      const source=(await client.query("select publication_status from guide_versions where id=$1",[guide.baseVersionId])).rows[0];
+      assert.equal(source?.publication_status,"published","The approved image source must remain published.");
+      assert.ok(current.id===guide.baseVersionId&&current.publication_status==="published" ||
+        current.publication_status==="draft"&&current.cloned_from_version_id===guide.baseVersionId,
+        "Only the published image source or its direct editorial draft may retain these assets.");
+      assert.equal(hash(await retainedImageContent(current.id)),hash(await retainedImageContent(guide.baseVersionId)),
+        "The existing wet-room images, captions, order and hotspots must remain intact.");
+      outcomes.push({key:plan.key,result:current.publication_status==="published"?"published_unchanged":"cloned_images_preserved"});continue;
+    }
     assert.equal(current.publication_status,"draft",plan.key);
     const sections=(await client.query("select section_type,section_key,position,title,content from guide_sections where guide_version_id=$1 order by position",[current.id])).rows;
     assert.equal(hash({title:current.title,summary:current.summary,sections}),hash({title:guide.title,summary:guide.summary,sections:guide.sections}),`Editorial changes in ${plan.key}`);

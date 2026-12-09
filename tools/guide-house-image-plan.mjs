@@ -49,7 +49,7 @@ export const imagePoints = {
   chimney:[point(.59,.31,"Skorsten og inddækning","Se efter revner og løse dele fra jorden.")]
 };
 export function planGuideImages(guide) {
-  if(guide.key==="tjek_fuger_vaadrum") return {key:guide.key,retainPublished:true};
+  if(guide.key==="tjek_fuger_vaadrum") return {key:guide.key,retainExistingAssets:true};
   const winter=guide.key.startsWith("vinter_"), spring=guide.key.startsWith("foraar_");
   let details=[...detailImages[guide.visualGroup]];
   if(guide.visualGroup==="chimney") return {key:guide.key,cover:"chimney",details:[]};

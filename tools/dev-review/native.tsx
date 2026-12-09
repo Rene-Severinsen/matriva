@@ -1,9 +1,12 @@
 // Browser adapter used only by the local review tool; never included in the app.
-import React, { useSyncExternalStore } from "react";
+import React, { createContext, useContext, useSyncExternalStore } from "react";
+// Match a review panel's fixed background without changing the native app theme.
+export const ReviewColorScheme = createContext<"light" | "dark" | null>(null);
 export const useColorScheme = () => {
+  const override = useContext(ReviewColorScheme);
   const query = () => window.matchMedia("(prefers-color-scheme: dark)");
   const dark = useSyncExternalStore(callback => { const media = query(); media.addEventListener("change", callback); return () => media.removeEventListener("change", callback); }, () => query().matches, () => false);
-  return dark ? "dark" : "light";
+  return override ?? (dark ? "dark" : "light");
 };
 const flatten = (value: any): any => Array.isArray(value) ? Object.assign({},...value.filter(Boolean).map(flatten)) : value??{};
 const css = (value: any) => {

@@ -8,13 +8,11 @@ Matriva skal ikke kun fortælle boligejeren, **hvad** der bør vedligeholdes. Pr
 
 En anbefaling skal derfor kunne føre til en kvalitetssikret vejledning med:
 
-- hvorfor opgaven er relevant
+- et kort formål
 - sværhedsgrad og forventet tidsforbrug
 - værktøj og materialer
 - trin-for-trin-instruktioner
-- sikkerhedsforhold
-- typiske fejl
-- hvornår en fagperson bør kontaktes
+- opgavespecifikke forbehold og faglig hjælp, når relevant
 - billeder, illustrationer og eventuelle interaktive kontrolpunkter
 - en printvenlig version
 
@@ -72,24 +70,40 @@ En senere ændring af en standardskabelon må ikke uventet ændre brugerens alle
 
 Eksempel: “Rens tagrender” kan foreslå to gange årligt i april og oktober, mens en bruger kan vælge en konkret dato, hver sjette måned og en påmindelse syv dage før. Personlige forhold kan senere begrunde et kortere interval.
 
-## 4. Vejledningernes faste opbygning
+## 4. Vejledningernes korte skabelon
 
-Den anbefalede grundstruktur er:
+**Beslutning, 9. december 2026:** René har bestilt omskrivning af alle 51
+vejledninger efter de gennemgåede før/efter-eksempler. Denne skabelon erstatter
+den tidligere opbygning med obligatoriske introduktions-, hvorfor-,
+forberedelses-, fejl- og printafsnit.
 
-1. Kort introduktion og formål.
-2. Hvorfor opgaven er vigtig.
-3. Sværhedsgrad, tidsforbrug og bedste tidspunkt.
-4. Værktøj og materialer.
-5. Før du går i gang.
-6. Trin-for-trin.
-7. Typiske fejl.
-8. Kontrol af korrekt resultat.
-9. Hvornår en fagperson bør kontaktes.
-10. Printvenlig/PDF-version.
+| Del | Redaktionel regel |
+| --- | --- |
+| Titel og formål | En konkret titel og én sætning i resuméet om, hvad brugeren skal gøre. Gentag ikke formålet i en introduktion. |
+| Overblik | Tid, sæson og relevant sværhedsgrad. Ved service gælder tiden brugerens forberedelse og opfølgning; arbejdet hos teknikeren har sit eget tidsforbrug. |
+| Du skal bruge | En kort linje med det nødvendige udstyr eller dokumentation. Undlad forklaringer på almindelige ting som telefon, spand og lommelygte. |
+| Sådan gør du | Normalt 3–5 konkrete trin med korte overskrifter og én handling eller naturligt sammenhørende handlinger. Forberedelse indgår her, hvis den er nødvendig. |
+| Resultat | Ét kort, observerbart slutresultat. Ingen gentagelse af kontrollen efter hvert trin og igen i en afsluttende liste. |
+| Vær opmærksom | Kun konkrete risici, stopbetingelser og grænser for faglig hjælp, der passer til opgaven. Saml dem ét sted; placér dem før handlingerne, når de er nødvendige for at begynde. |
 
-Et fast afsluttende afsnit, “Sådan ser det ud, når det er gjort korrekt”, skal bruges, hvor det giver mening. Før/efter-billeder og tydelige eksempler øger boligejerens tryghed og kvaliteten af det udførte arbejde.
+Et afsnit skal kunne udelades, når det ikke tilføjer noget. Der er ingen fast
+ordgrænse: en enkel kontrol kan være kort, mens en mere krævende opgave skal
+beholde den nødvendige forklaring. Skriv til voksne med direkte verber og
+konkrete tegn, de kan se efter. Brug ikke generiske tekster om gas, el, modeller
+eller producentanvisninger på opgaver, hvor de ikke er relevante.
 
-“Rens tagrender” er et eksempel på den ønskede detaljeringsgrad: sikker stige, fjernelse af blade og mos, skylning, kontrol af nedløb, kontrol for revner/rust/løse beslag og tydelig grænse for, hvornår en tag- eller blikkenslager bør kontaktes.
+Sikkerhedsoplysninger forkortes ved at fjerne gentagelser og irrelevante
+forbehold. Bevar nødvendige opgavespecifikke risikogrænser, fx gaslugt,
+spændingsførende solceller, arbejde i højden og adgang til brønde. En kortere
+tekst må ikke udvide en visuel kontrol til reparation eller et serviceeftersyn.
+
+Billeder og nødvendige billedtekster forklarer de konkrete detaljer. Deres
+rækkefølge skal fortsat passe til trinene og resultatet. Print bruger samme
+indhold og læserækkefølge; der kræves ikke et ekstra printafsnit i vejledningen.
+Søgeord, opgavestandarder, billedproveniens og reviewkrav bevares som metadata.
+
+Omskrivning giver ikke faglig godkendelse eller publicering. Publiceret indhold
+bevares i historikken; ændret tekst klargøres som en kladde til gennemgang.
 
 ## 5. Matriva-huset og det visuelle univers
 

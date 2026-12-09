@@ -16,8 +16,7 @@ export function assertGuideBbrContent(batch) {
   for (const key of ["service_varmepumpe", "vinter_varmepumpe"]) {
     assert.doesNotMatch(JSON.stringify(batch.guides.find(guide => guide.key === key).sections), /udedel/i, key);
   }
-  const electricPreparation = batch.guides.find(guide => guide.key === "service_elvarme")
-    .sections.find(section => section.section_key === "preparation");
-  assert.doesNotMatch(JSON.stringify(electricPreparation), /trykfald|dryp/);
+  const electricCopy = JSON.stringify(batch.guides.find(guide => guide.key === "service_elvarme").sections);
+  assert.doesNotMatch(electricCopy, /trykfald|dryp|gaslugt/);
   assert.doesNotMatch(JSON.stringify(batch.guides.find(guide => guide.key === "foraar_facade_overflade").sections), /løs puds/);
 }

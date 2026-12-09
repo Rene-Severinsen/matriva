@@ -58,8 +58,15 @@ ikke et krav om et gentaget oversigtsbillede.
 
 Der vises ingen henvisningstal eller markører oven på billederne. Relevante
 forklaringer kan stå som almindelig tekst ved billedet. Eksisterende hotspotdata
-bevares; de bruges ikke som synlige tal. Den godkendte vådrumsguides tekster,
-fem billedplaceringer og originale billedfiler bevares uden ekstra annotationer.
+bevares; de bruges ikke som synlige tal. Vådrumsguidens fem billedplaceringer
+og originale billedfiler bevares uden ekstra annotationer.
+
+Efterfølgende tekstbeslutning, 9. december 2026: Alle vejledninger, også
+vådrumsguiden, omskrives efter den
+[korte skabelon](matriva-anbefalinger-og-vejledninger-beslutningsrecap.md#4-vejledningernes-korte-skabelon).
+Den tidligere publicerede vådrumstekst bevares i versionshistorikken. En ny
+tekstkladde kopierer billeder, billedtekster, rækkefølge og hotspotdata fra
+den publicerede version og kræver en ny faglig gennemgang.
 
 Ordlyden er kort og henvendt til voksne. En introduktion som “Gennemgang af
 tagrender og nedløb” er tilstrækkelig. Konkrete sikkerhedsoplysninger hører til

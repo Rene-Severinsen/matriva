@@ -39,7 +39,7 @@ Efter testrettelserne bestod:
 - `npm run test:recommendation-applicability`: **33/33**.
 - `npm run test:house-invitation-entitlements`: **PASS**, lokal API og
   `matriva_dev`, syntetiske brugere og console-mail uden ekstern afsendelse.
-- `npm run check`: **PASS**, inklusive secret-/Firebase-/BBR-/regelchecks,
+- `npm run check`: **PASS**, inklusive secret-/afhængigheds-/BBR-/regelchecks,
   typecheck og lint.
 
 Fokuschecks fra den umiddelbart forudgående gennemgang samme dag bestod også:
